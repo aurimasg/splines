@@ -897,6 +897,15 @@ static bool S9AppendCubics(const double alpha, const double beta,
     const U32 lastIndex = pointCount - 1U;
 
     for (U32 index = 1U; index < lastIndex; index++) {
+        // Workaround for clang codegen bug.
+        //
+        // Apple clang 16 miscompiles this rotation for arm64 with fast math
+        // option turned on.
+#if defined(__apple_build_version__) && defined(__aarch64__) && \
+    __apple_build_version__ == 16000026
+#pragma clang fp reassociate(off)
+#endif
+
         const FloatPoint point = pieces.GetPointAtIndex(index);
         const FloatPoint mirrored(point.X * segmentLength,
             -point.Y * segmentLength);
