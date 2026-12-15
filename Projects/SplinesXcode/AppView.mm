@@ -41,11 +41,11 @@ struct SplineTypeName final {
 
 
 static constexpr SplineTypeName SplineTypeNames[] = {
-    { "S9",       SplineType::S9 },
+    { "S9", SplineType::S9 },
     { "Cubic C2", SplineType::CubicC2 },
     { "Cubic G2", SplineType::CubicG2 },
-    { "Hobby",    SplineType::Hobby },
-    { "Kappa",    SplineType::Kappa }
+    { "Hobby", SplineType::Hobby },
+    { "Kappa", SplineType::Kappa }
 };
 
 
@@ -143,7 +143,11 @@ static constexpr Preset MakePreset(const char *const name,
     STATIC_ASSERT(N >= 4U);
     STATIC_ASSERT(N <= MaximumKnotCount);
 
-    return Preset { name, knots, N };
+    return Preset {
+        name,
+        knots,
+        N
+    };
 }
 
 
