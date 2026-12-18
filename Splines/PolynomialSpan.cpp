@@ -456,18 +456,39 @@ static U32 SpanSolveArms(const double c0, const double s0, const double c1,
         0.0
     };
 
-    for (U32 i = 0U; i < 3U; i++) {
-        for (U32 j = 0U; j < 3U; j++) {
-            quartic[i + j] += free[i] * squaredDenominator[j] +
-                linear[i] * mixed[j];
-        }
-    }
+    // i = 0, j = 0.
+    quartic[0] += free[0] * squaredDenominator[0] + linear[0] * mixed[0];
 
-    for (U32 i = 0U; i < 2U; i++) {
-        for (U32 j = 0U; j < 3U; j++) {
-            quartic[i + j] += squared[i] * squaredNumerator[j];
-        }
-    }
+    // i = 0, j = 1.
+    quartic[1] += free[0] * squaredDenominator[1] + linear[0] * mixed[1];
+
+    // i = 0, j = 2.
+    quartic[2] += free[0] * squaredDenominator[2] + linear[0] * mixed[2];
+
+    // i = 1, j = 0.
+    quartic[1] += free[1] * squaredDenominator[0] + linear[1] * mixed[0];
+
+    // i = 1, j = 1.
+    quartic[2] += free[1] * squaredDenominator[1] + linear[1] * mixed[1];
+
+    // i = 1, j = 2.
+    quartic[3] += free[1] * squaredDenominator[2] + linear[1] * mixed[2];
+
+    // i = 2, j = 0.
+    quartic[2] += free[2] * squaredDenominator[0] + linear[2] * mixed[0];
+
+    // i = 2, j = 1.
+    quartic[3] += free[2] * squaredDenominator[1] + linear[2] * mixed[1];
+
+    // i = 2, j = 2.
+    quartic[4] += free[2] * squaredDenominator[2] + linear[2] * mixed[2];
+
+    quartic[0] += squared[0] * squaredNumerator[0];
+    quartic[1] += squared[0] * squaredNumerator[1];
+    quartic[2] += squared[0] * squaredNumerator[2];
+    quartic[1] += squared[1] * squaredNumerator[0];
+    quartic[2] += squared[1] * squaredNumerator[1];
+    quartic[3] += squared[1] * squaredNumerator[2];
 
     double roots[4] = {
         0.0,
@@ -886,9 +907,10 @@ static bool SpanTryCubic(const PolynomialSpan &span, const SpanRange &range,
 
     fit.Error = error;
 
-    for (U32 i = 0U; i < 4U; i++) {
-        fit.Points[i] = points[i];
-    }
+    fit.Points[0] = points[0];
+    fit.Points[1] = points[1];
+    fit.Points[2] = points[2];
+    fit.Points[3] = points[3];
 
     for (U32 i = 0U; i < range.Count; i++) {
         profile.Distances[i] = measured.Distances[i];
@@ -1012,10 +1034,10 @@ static void SpanImproveArms(const PolynomialSpan &span,
             break;
         }
 
-        bool isKept = false;
+        bool kept = false;
         double share = 1.0;
 
-        for (U32 attempt = 0U; attempt < 3U and !isKept; attempt++) {
+        for (U32 attempt = 0U; attempt < 3U and !kept; attempt++) {
             SpanArms tried;
 
             tried.Start = Clamp(arms.Start + change.Start * share,
@@ -1031,13 +1053,13 @@ static void SpanImproveArms(const PolynomialSpan &span,
 
             if (SpanTryCubic(span, range, points, limit, fit, profile)) {
                 arms = tried;
-                isKept = true;
+                kept = true;
             }
 
             share *= 0.5;
         }
 
-        if (!isKept or fit.Error < SpanFullError * tolerance or
+        if (!kept or fit.Error < SpanFullError * tolerance or
             fit.Error > previousError * (1.0 - SpanSmallestImprovement))
         {
             break;
@@ -1229,9 +1251,9 @@ static SpanFit SpanFitRange(const PolynomialSpan &span, const double begin,
     arms[count - 1U].Start = 1.0 / 3.0;
     arms[count - 1U].End = 1.0 / 3.0;
 
-    SpanArms kept;
+    SpanArms k;
 
-    bool isKept = false;
+    bool kept = false;
 
     for (U32 i = 0U; i < count; i++) {
         if (i >= solvedCount and fit.Error <= tolerance) {
@@ -1243,13 +1265,13 @@ static SpanFit SpanFitRange(const PolynomialSpan &span, const double begin,
         SpanMakePoints(frame, arms[i], points);
 
         if (SpanTryCubic(span, range, points, limit, fit, profile)) {
-            kept = arms[i];
-            isKept = true;
+            k = arms[i];
+            kept = true;
         }
     }
 
-    if (isKept and fit.Error >= SpanFullError * tolerance) {
-        SpanImproveArms(span, range, frame, tolerance, limit, kept, profile,
+    if (kept and fit.Error >= SpanFullError * tolerance) {
+        SpanImproveArms(span, range, frame, tolerance, limit, k, profile,
             fit);
     }
 
@@ -1380,10 +1402,10 @@ static void SpanBalance(const PolynomialSpan &span, const double tolerance,
             changes[i] = changes[i] * (total / sum) - width;
         }
 
-        bool isKept = false;
+        bool kept = false;
         double share = 1.0;
 
-        for (U32 attempt = 0U; attempt < 3U and !isKept; attempt++) {
+        for (U32 attempt = 0U; attempt < 3U and !kept; attempt++) {
             double trialGreatest = 0.0;
             double join = begin;
 
@@ -1411,11 +1433,11 @@ static void SpanBalance(const PolynomialSpan &span, const double tolerance,
                 join = end;
             }
 
-            isKept = trialGreatest < greatest;
+            kept = trialGreatest < greatest;
             share *= 0.5;
         }
 
-        if (!isKept) {
+        if (!kept) {
             break;
         }
 

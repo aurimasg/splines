@@ -17,7 +17,7 @@
  *
  * which give the two coefficients outside of the knots.
  */
-static constexpr BSplineInterpolationRule QuinticRule = {
+static constexpr const BSplineInterpolationRule QuinticRule = {
     66.0,
     26.0,
     120.0,
@@ -66,7 +66,7 @@ static void QuinticAppendSpan(const FloatPoint start, const FloatPoint end,
 
 
 static void QuinticSolve(const U32 count, const FloatPoint *const knots,
-    const bool isCyclic, CurveArray<CubicCurve> &curves,
+    const bool cyclic, CurveArray<CubicCurve> &curves,
     const double tolerance) noexcept
 {
     ASSERT(count >= 3U);
@@ -75,10 +75,10 @@ static void QuinticSolve(const U32 count, const FloatPoint *const knots,
 
     FloatPoint *const coefficients = AllocElements<FloatPoint>(count + 5U);
 
-    SolveBSplineInterpolation(QuinticRule, count, knots, isCyclic,
+    SolveBSplineInterpolation(QuinticRule, count, knots, cyclic,
         coefficients);
 
-    const U32 spanCount = isCyclic ? count : count - 1U;
+    const U32 spanCount = cyclic ? count : count - 1U;
 
     curves.Restart(knots[0]);
 

@@ -76,7 +76,7 @@ struct BSplineInterpolationRule final {
  *
  * @param knots Array of count finite knot positions. It must not be nullptr.
  *
- * @param isCyclic True for a closed spline, false for an open one.
+ * @param cyclic True for a closed spline, false for an open one.
  *
  * @param coefficients A count + 5 coefficients. Coefficient at index i
  * belongs to the B-spline centered at knot i - 2. A closed spline continues
@@ -84,5 +84,5 @@ struct BSplineInterpolationRule final {
  * value unused. It must not be nullptr.
  */
 extern void SolveBSplineInterpolation(const BSplineInterpolationRule &rule,
-    const U32 count, const FloatPoint *const knots, const bool isCyclic,
+    const U32 count, const FloatPoint *const knots, const bool cyclic,
     FloatPoint *const coefficients) noexcept;

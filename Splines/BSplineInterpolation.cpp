@@ -32,13 +32,19 @@ static void BSplineInterpolationSolveCyclic(
         links[index] = 1.0;
     }
 
-    for (U32 pass = 0U; pass < 2U; pass++) {
-        for (U32 index = 0U; index < count; index++) {
-            diagonal[index] = diagonals[pass];
-        }
-
-        SolveTridiagonalCyclic(count, links, diagonal, links, values, values);
+    // Pass 0.
+    for (U32 index = 0U; index < count; index++) {
+        diagonal[index] = diagonals[0];
     }
+
+    SolveTridiagonalCyclic(count, links, diagonal, links, values, values);
+
+    // Pass 1.
+    for (U32 index = 0U; index < count; index++) {
+        diagonal[index] = diagonals[1];
+    }
+
+    SolveTridiagonalCyclic(count, links, diagonal, links, values, values);
 
     Dealloc(diagonal);
     Dealloc(links);
@@ -90,18 +96,19 @@ static void BSplineInterpolationAddTerm(const BSplineInterpolationRule &rule,
         const double *const outside = (position + 1U == Reach) ?
             rule.FirstOutside : rule.SecondOutside;
 
-        for (U32 i = 0U; i < 3U; i++) {
-            BSplineInterpolationAddWeight(band, row, i,
-                weight * outside[i]);
-        }
+        BSplineInterpolationAddWeight(band, row, 0U, weight * outside[0]);
+        BSplineInterpolationAddWeight(band, row, 1U, weight * outside[1]);
+        BSplineInterpolationAddWeight(band, row, 2U, weight * outside[2]);
     } else if (position >= count + Reach) {
         const double *const outside = (position == count + Reach) ?
             rule.FirstOutside : rule.SecondOutside;
 
-        for (U32 i = 0U; i < 3U; i++) {
-            BSplineInterpolationAddWeight(band, row, count - 1U - i,
-                weight * outside[i]);
-        }
+        BSplineInterpolationAddWeight(band, row, count - 1U,
+            weight * outside[0]);
+        BSplineInterpolationAddWeight(band, row, count - 2U,
+            weight * outside[1]);
+        BSplineInterpolationAddWeight(band, row, count - 3U,
+            weight * outside[2]);
     } else {
         BSplineInterpolationAddWeight(band, row, position - Reach, weight);
     }
@@ -110,24 +117,24 @@ static void BSplineInterpolationAddTerm(const BSplineInterpolationRule &rule,
 
 static double BSplineInterpolationOutside(const U32 count,
     const double *const coefficients, const double *const outside,
-    const bool isStart) noexcept
+    const bool start) noexcept
 {
     ASSERT(count >= 3U);
 
-    double sum = 0.0;
-
-    for (U32 i = 0U; i < 3U; i++) {
-        const U32 position = isStart ? i : count - 1U - i;
-
-        sum += outside[i] * coefficients[position];
+    if (start) {
+        return outside[0] * coefficients[0] +
+            outside[1] * coefficients[1] +
+            outside[2] * coefficients[2];
     }
 
-    return sum;
+    return outside[0] * coefficients[count - 1U] +
+        outside[1] * coefficients[count - 2U] +
+        outside[2] * coefficients[count - 3U];
 }
 
 
 void SolveBSplineInterpolation(const BSplineInterpolationRule &rule,
-    const U32 count, const FloatPoint *const knots, const bool isCyclic,
+    const U32 count, const FloatPoint *const knots, const bool cyclic,
     FloatPoint *const coefficients) noexcept
 {
     ASSERT(count >= 3U);
@@ -147,7 +154,7 @@ void SolveBSplineInterpolation(const BSplineInterpolationRule &rule,
         y[index] = rule.Scale * knots[index].Y;
     }
 
-    if (isCyclic) {
+    if (cyclic) {
         BSplineInterpolationSolveCyclic(rule, count, x);
         BSplineInterpolationSolveCyclic(rule, count, y);
 
