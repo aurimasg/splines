@@ -4,6 +4,8 @@
 #import "../../Splines/SplineCubicG2.h"
 #import "../../Splines/SplineHobby.h"
 #import "../../Splines/SplineKappa.h"
+#import "../../Splines/SplineQuarticC3.h"
+#import "../../Splines/SplineQuinticC4.h"
 #import "../../Splines/SplineS9.h"
 #import "AppView.h"
 
@@ -13,9 +15,15 @@ static constexpr U32 MaximumKnotCount = 16U;
 
 static constexpr double HobbyOmega = 1.0;
 
+static constexpr double CubicTolerance = 0.1;
+
 static constexpr double SplineWidth = 2.0;
 static constexpr double KnotRadius = 5.0;
 static constexpr double KnotGrabRadius = 10.0;
+
+static constexpr double BezierPointRadius = 3.0;
+static constexpr double BezierArmWidth = 1.0;
+static constexpr double BezierArmAlpha = 0.3;
 
 static constexpr double ControlMargin = 20.0;
 static constexpr double ControlSpacing = 8.0;
@@ -30,7 +38,9 @@ enum class SplineType {
     CubicC2,
     CubicG2,
     Hobby,
-    Kappa
+    Kappa,
+    QuarticC3,
+    QuinticC4
 };
 
 
@@ -45,7 +55,9 @@ static constexpr SplineTypeName SplineTypeNames[] = {
     { "Cubic C2", SplineType::CubicC2 },
     { "Cubic G2", SplineType::CubicG2 },
     { "Hobby", SplineType::Hobby },
-    { "Kappa", SplineType::Kappa }
+    { "Kappa", SplineType::Kappa },
+    { "Quartic C3", SplineType::QuarticC3 },
+    { "Quintic C4", SplineType::QuinticC4 }
 };
 
 
@@ -291,8 +303,52 @@ static void StrokeCurves(const CurveArray<T> &curves, const bool isClosed)
 }
 
 
-static void StrokeSpline(const SplineType type, const bool isCyclic,
-    const U32 count, const FloatPoint *const knots)
+template <typename T>
+static void DrawBezierPoints(const CurveArray<T> &curves)
+{
+    static constexpr U32 Degree = CurveArray<T>::Degree;
+
+    const U32 curveCount = curves.GetCurveCount();
+
+    if (curveCount < 1U) {
+        return;
+    }
+
+    NSBezierPath *arms = NSBezierPath.bezierPath;
+    NSBezierPath *dots = NSBezierPath.bezierPath;
+
+    arms.lineWidth = BezierArmWidth;
+
+    for (U32 i = 0U; i < curveCount; i++) {
+        const U32 start = i * Degree;
+        const U32 end = start + Degree;
+
+        [arms moveToPoint:ToNSPoint(curves.GetPointAtIndex(start))];
+        [arms lineToPoint:ToNSPoint(curves.GetPointAtIndex(start + 1U))];
+        [arms moveToPoint:ToNSPoint(curves.GetPointAtIndex(end))];
+        [arms lineToPoint:ToNSPoint(curves.GetPointAtIndex(end - 1U))];
+    }
+
+    for (U32 i = 0U; i <= curveCount; i++) {
+        const FloatPoint p = curves.GetPointAtIndex(i * Degree);
+        const NSRect r = NSMakeRect(p.X - BezierPointRadius,
+            p.Y - BezierPointRadius, BezierPointRadius * 2.0,
+            BezierPointRadius * 2.0);
+
+        [dots appendBezierPathWithOvalInRect:r];
+    }
+
+    [[NSColor.magentaColor colorWithAlphaComponent:BezierArmAlpha] setStroke];
+    [arms stroke];
+
+    [NSColor.magentaColor setFill];
+    [dots fill];
+}
+
+
+static void SolveSpline(const SplineType type, const bool isCyclic,
+    const U32 count, const FloatPoint *const knots,
+    CurveArray<CubicCurve> &cubics, CurveArray<QuadraticCurve> &quadratics)
 {
     ASSERT(count <= MaximumKnotCount);
 
@@ -311,9 +367,6 @@ static void StrokeSpline(const SplineType type, const bool isCyclic,
     if (n < 3U) {
         return;
     }
-
-    CurveArray<CubicCurve> cubics;
-    CurveArray<QuadraticCurve> quadratics;
 
     switch (type) {
         case SplineType::S9: {
@@ -365,16 +418,34 @@ static void StrokeSpline(const SplineType type, const bool isCyclic,
 
             break;
         }
-    }
 
-    StrokeCurves(cubics, isCyclic);
-    StrokeCurves(quadratics, isCyclic);
+        case SplineType::QuarticC3: {
+            if (isCyclic) {
+                SolveQuarticC3Cyclic(n, points, cubics, CubicTolerance);
+            } else {
+                SolveQuarticC3Acyclic(n, points, cubics, CubicTolerance);
+            }
+
+            break;
+        }
+
+        case SplineType::QuinticC4: {
+            if (isCyclic) {
+                SolveQuinticC4Cyclic(n, points, cubics, CubicTolerance);
+            } else {
+                SolveQuinticC4Acyclic(n, points, cubics, CubicTolerance);
+            }
+
+            break;
+        }
+    }
 }
 
 
 @implementation AppView {
     NSSwitch *mSwitches[SplineCount];
     NSPopUpButton *mPopUps[SplineCount];
+    NSSwitch *mBeziersSwitch;
     NSSegmentedControl *mCyclicControl;
     NSPopUpButton *mPresetsButton;
 
@@ -428,6 +499,33 @@ static void StrokeSpline(const SplineType type, const bool isCyclic,
     }
 
     mSwitches[0].state = NSControlStateValueOn;
+
+    mBeziersSwitch = [NSSwitch new];
+    mBeziersSwitch.target = self;
+    mBeziersSwitch.action = @selector(updateSplines:);
+
+    NSTextField *beziersLabel = [NSTextField
+        labelWithString:@"Display cubic Beziers"];
+
+    [self addControl:mBeziersSwitch];
+    [self addControl:beziersLabel];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [mBeziersSwitch.leadingAnchor constraintEqualToAnchor:anchor
+            constant:spacing],
+        [mBeziersSwitch.centerYAnchor
+            constraintEqualToAnchor:mSwitches[0].centerYAnchor],
+        [beziersLabel.leadingAnchor
+            constraintEqualToAnchor:mBeziersSwitch.trailingAnchor
+            constant:ControlSpacing],
+        [beziersLabel.centerYAnchor
+            constraintEqualToAnchor:mBeziersSwitch.centerYAnchor],
+
+        // Keeps the window from becoming narrower than the top row.
+        [beziersLabel.trailingAnchor
+            constraintLessThanOrEqualToAnchor:self.trailingAnchor
+            constant:-ControlMargin]
+    ]];
 
     mCyclicControl = [NSSegmentedControl
         segmentedControlWithLabels:@[ @"Cyclic", @"Acyclic" ]
@@ -544,14 +642,20 @@ static void StrokeSpline(const SplineType type, const bool isCyclic,
 
     const bool isCyclic = mCyclicControl.selectedSegment == 0;
 
+    CurveArray<CubicCurve> cubics[SplineCount];
+    CurveArray<QuadraticCurve> quadratics[SplineCount];
+
     for (U32 i = 0U; i < SplineCount; i++) {
         if (mSwitches[i].state == NSControlStateValueOn) {
             const NSInteger index = mPopUps[i].indexOfSelectedItem;
 
+            SolveSpline(SplineTypeNames[index].Type, isCyclic,
+                mViewData.KnotCount, points, cubics[i], quadratics[i]);
+
             [colors[i] setStroke];
 
-            StrokeSpline(SplineTypeNames[index].Type, isCyclic,
-                mViewData.KnotCount, points);
+            StrokeCurves(cubics[i], isCyclic);
+            StrokeCurves(quadratics[i], isCyclic);
         }
     }
 
@@ -562,6 +666,13 @@ static void StrokeSpline(const SplineType type, const bool isCyclic,
             points[i].Y - KnotRadius, KnotRadius * 2.0, KnotRadius * 2.0);
 
         [[NSBezierPath bezierPathWithOvalInRect:r] fill];
+    }
+
+    if (mBeziersSwitch.state == NSControlStateValueOn) {
+        for (U32 i = 0U; i < SplineCount; i++) {
+            DrawBezierPoints(cubics[i]);
+            DrawBezierPoints(quadratics[i]);
+        }
     }
 }
 

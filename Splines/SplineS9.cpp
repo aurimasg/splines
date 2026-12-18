@@ -1,8 +1,8 @@
 
 #include "AngleRange.h"
+#include "LinearSolver.h"
 #include "S9Curve.h"
 #include "SplineS9.h"
-#include "TridiagonalSolver.h"
 
 
 // Conceptually this solver is similar to CubicG2, but uses non-polynomial

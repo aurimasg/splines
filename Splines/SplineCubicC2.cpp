@@ -1,6 +1,6 @@
 
+#include "LinearSolver.h"
 #include "SplineCubicC2.h"
-#include "TridiagonalSolver.h"
 
 
 static void DoSolveCubicC2Cyclic(const U32 count,

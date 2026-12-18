@@ -1,7 +1,7 @@
 
 #include "AngleRange.h"
+#include "LinearSolver.h"
 #include "SplineCubicG2.h"
-#include "TridiagonalSolver.h"
 #include "UnitCubicCurve.h"
 
 

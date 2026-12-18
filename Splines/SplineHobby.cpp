@@ -1,7 +1,7 @@
 
 #include "DeduplicatePoints.h"
+#include "LinearSolver.h"
 #include "SplineHobby.h"
-#include "TridiagonalSolver.h"
 
 
 static double Velocity(const double a, const double b)
@@ -129,14 +129,14 @@ static void DoSolveHobbyAcyclic(const U32 count, const FloatPoint *knots,
         dx[i] = knots[i+1].X-knots[i].X;
         dy[i] = knots[i+1].Y-knots[i].Y;
 
-        D[i] = Sqrt(dx[i]*dx[i]+dy[i]*dy[i]);
+        D[i] = Sqrt(dx[i] * dx[i] + dy[i] * dy[i]);
     }
 
     double *gamma = new double[n+1];
 
     for (U32 i = 1; i < n; i++) {
-        const double sin = dy[i-1] / D[i-1];
-        const double cos = dx[i-1] / D[i-1];
+        const double sin = dy[i - 1] / D[i - 1];
+        const double cos = dx[i - 1] / D[i - 1];
 
         const FloatPoint pp = Rotate(dx[i], dy[i], -sin, cos);
 
@@ -156,10 +156,10 @@ static void DoSolveHobbyAcyclic(const U32 count, const FloatPoint *knots,
     d[0] = -c[0] * gamma[1];
 
     for (U32 i = 1; i < n; i++) {
-        a[i] = 1 / D[i-1];
-        b[i] = (2*D[i-1]+2*D[i])/(D[i-1]*D[i]);
+        a[i] = 1 / D[i - 1];
+        b[i] = (2 * D[i - 1] + 2 * D[i]) / (D[i - 1] * D[i]);
         c[i] = 1 / D[i];
-        d[i] = -(2*gamma[i]*D[i]+gamma[i+1]*D[i-1])/(D[i-1]*D[i]);
+        d[i] = -(2 * gamma[i] * D[i] + gamma[i + 1] * D[i - 1]) / (D[i - 1] * D[i]);
     }
 
     a[n] = 2 * omega + 1;

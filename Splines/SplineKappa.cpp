@@ -1,6 +1,6 @@
 
+#include "LinearSolver.h"
 #include "SplineKappa.h"
-#include "TridiagonalSolver.h"
 
 
 /**
