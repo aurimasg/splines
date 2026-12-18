@@ -17,14 +17,24 @@ struct S9SplineEndControls final {
 };
 
 
+static constexpr double const S9MinCubicApproximationError = 1e-8;
+static constexpr double const S9MaxCubicApproximationError = 1e-2;
+static constexpr double const S9CubicApproximationError = 1e-5;
+
+
+STATIC_ASSERT(S9MinCubicApproximationError > 0.0);
+STATIC_ASSERT(S9MinCubicApproximationError <= S9CubicApproximationError);
+STATIC_ASSERT(S9CubicApproximationError <= S9MaxCubicApproximationError);
+
+
 extern void S9SolveAcyclicExplicit(const U32 count,
     const FloatPoint *const knots, const S9SplineEndControls &controls,
-    CurveArray<CubicCurve> &curves) noexcept;
+    const double maximumError, CurveArray<CubicCurve> &curves) noexcept;
 
 
 extern void S9SolveAcyclic(const U32 count, const FloatPoint *const knots,
-    CurveArray<CubicCurve> &curves) noexcept;
+    const double maximumError, CurveArray<CubicCurve> &curves) noexcept;
 
 
 extern void S9SolveCyclic(const U32 count, const FloatPoint *const knots,
-    CurveArray<CubicCurve> &curves) noexcept;
+    const double maximumError, CurveArray<CubicCurve> &curves) noexcept;

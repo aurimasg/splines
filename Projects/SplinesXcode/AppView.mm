@@ -371,9 +371,9 @@ static void SolveSpline(const SplineType type, const bool isCyclic,
     switch (type) {
         case SplineType::S9: {
             if (isCyclic) {
-                S9SolveCyclic(n, points, cubics);
+                S9SolveCyclic(n, points, S9CubicApproximationError, cubics);
             } else {
-                S9SolveAcyclic(n, points, cubics);
+                S9SolveAcyclic(n, points, S9CubicApproximationError, cubics);
             }
 
             break;

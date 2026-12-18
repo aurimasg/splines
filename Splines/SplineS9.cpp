@@ -761,11 +761,20 @@ static constexpr double S9OscillationDamping = 0.7;
 
 
 /*
- * Distance between the S9 curve of a segment and its cubic curves, as a
- * fraction of the chord length. The conversion checks three points per
- * cubic curve, thus the distance can be a little larger.
+ * Returns the distance between the S9 curve of a segment and its cubic
+ * curves, as a fraction of the chord length, clamped to the range from
+ * S9MinCubicApproximationError to S9MaxCubicApproximationError. NaN gives
+ * S9CubicApproximationError. The conversion checks three points per cubic curve,
+ * thus the distance can be a little larger.
  */
-static constexpr double S9MaximumCubicError = 1e-5;
+static inline double S9ClampCubicError(const double maximumError) noexcept
+{
+    if (isnan(maximumError)) {
+        return S9CubicApproximationError;
+    }
+
+    return Clamp(maximumError, S9MinCubicApproximationError, S9MaxCubicApproximationError);
+}
 
 
 /**
@@ -869,7 +878,7 @@ static inline bool S9TryCreateCurveNear(const double alpha, const double beta,
 static bool S9AppendCubics(const double alpha, const double beta,
     const FloatPoint startPoint, const FloatPoint endPoint,
     const double segmentAngle, const double segmentLength,
-    const S9SegmentCurve *const cache,
+    const double maximumError, const S9SegmentCurve *const cache,
     CurveArray<CubicCurve> &pieces, CurveArray<CubicCurve> &curves) noexcept
 {
     ASSERT(segmentLength > DBL_EPSILON);
@@ -880,10 +889,10 @@ static bool S9AppendCubics(const double alpha, const double beta,
 
     if (nearby != nullptr) {
         isCreated = S9TryCreateCurveNear(alpha, beta,
-            S9MaximumCubicError, *nearby, shape, pieces);
+            maximumError, *nearby, shape, pieces);
     } else {
         isCreated = S9TryCreateCurve(alpha, beta,
-            S9MaximumCubicError, shape, pieces);
+            maximumError, shape, pieces);
     }
 
     if (!isCreated) {
@@ -2144,8 +2153,9 @@ static bool S9SolveKnotSystem(const S9KnotSystem &system) noexcept
 
 void S9SolveAcyclicExplicit(const U32 count,
     const FloatPoint * const knots, const S9SplineEndControls &controls,
-    CurveArray<CubicCurve> &curves) noexcept
+    const double maximumError, CurveArray<CubicCurve> &curves) noexcept
 {
+    const double cubicError = S9ClampCubicError(maximumError);
     const U32 segmentCount = count - 1;
     const U32 segmentCurveCount = segmentCount;
 
@@ -2319,7 +2329,8 @@ void S9SolveAcyclicExplicit(const U32 count,
         const double segmentLength = segmentLengths[i];
 
         const bool appended = S9AppendCubics(a0, a1, p0, p1,
-            segmentAngle, segmentLength, &segmentCurves[i], pieces, curves);
+            segmentAngle, segmentLength, cubicError, &segmentCurves[i], pieces,
+            curves);
 
         if (!appended) {
             splineIsComplete = false;
@@ -2341,17 +2352,18 @@ void S9SolveAcyclicExplicit(const U32 count,
 
 
 void S9SolveAcyclic(const U32 count, const FloatPoint * const knots,
-    CurveArray<CubicCurve> &curves) noexcept
+    const double maximumError, CurveArray<CubicCurve> &curves) noexcept
 {
     const S9SplineEndControls controls;
 
-    S9SolveAcyclicExplicit(count, knots, controls, curves);
+    S9SolveAcyclicExplicit(count, knots, controls, maximumError, curves);
 }
 
 
 void S9SolveCyclic(const U32 count, const FloatPoint * const knots,
-    CurveArray<CubicCurve> &curves) noexcept
+    const double maximumError, CurveArray<CubicCurve> &curves) noexcept
 {
+    const double cubicError = S9ClampCubicError(maximumError);
     const U32 firstKnotIndex = 0;
     const U32 firstSegmentIndex = 0;
     const U32 finalKnotIndex = count - 1;
@@ -2558,7 +2570,8 @@ void S9SolveCyclic(const U32 count, const FloatPoint * const knots,
         const double segmentLength = segmentLengths[i];
 
         const bool appended = S9AppendCubics(a0, a1, p0, p1,
-            segmentAngle, segmentLength, &segmentCurves[i], pieces, curves);
+            segmentAngle, segmentLength, cubicError, &segmentCurves[i], pieces,
+            curves);
 
         if (!appended) {
             splineIsComplete = false;
@@ -2581,8 +2594,8 @@ void S9SolveCyclic(const U32 count, const FloatPoint * const knots,
         const double segmentLength = segmentLengths[finalSegmentIndex];
 
         splineIsComplete = S9AppendCubics(a0, a1, p0, p1,
-            segmentAngle, segmentLength, &segmentCurves[finalSegmentIndex],
-            pieces, curves);
+            segmentAngle, segmentLength, cubicError,
+            &segmentCurves[finalSegmentIndex], pieces, curves);
     }
 
     // A spline with a missing segment is not usable.
