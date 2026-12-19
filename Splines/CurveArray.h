@@ -105,9 +105,7 @@ public:
      * @param points Exactly Degree FloatPoint values.
      */
     template <typename... PointTypes>
-    void CurveTo(const PointTypes... points) noexcept
-        requires (sizeof...(PointTypes) == Degree and
-            (__is_same(PointTypes, FloatPoint) and ...));
+    void CurveTo(const PointTypes... points) noexcept;
 
 private:
 
@@ -212,13 +210,17 @@ inline void CurveArray<T>::Restart(const FloatPoint point) noexcept {
 template <typename T>
 template <typename... PointTypes>
 inline void CurveArray<T>::CurveTo(const PointTypes... points) noexcept
-    requires (sizeof...(PointTypes) == Degree and
-        (__is_same(PointTypes, FloatPoint) and ...))
 {
+    STATIC_ASSERT(sizeof...(PointTypes) == Degree);
+    STATIC_ASSERT((__is_same(PointTypes, FloatPoint) and ...));
+
     ASSERT(mPointCount > 0U);
     ASSERT(mPointCount <= UINT32_MAX - Degree);
 
-    const FloatPoint appendedPoints[Degree] = { points... };
+    const FloatPoint appendedPoints[Degree] = {
+        points...
+    };
+
     const U32 pointCount = mPointCount + Degree;
 
     ReserveForPointCount(pointCount);
