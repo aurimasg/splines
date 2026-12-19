@@ -342,11 +342,21 @@ static constexpr U32 S9ScanRestartInterval = 32U;
 /*
  * Limits of cubic approximation.
  */
-static constexpr double S9GreatestPanelTurn = 0.25;
-static constexpr double S9IntegrationAllowance = 1e-12;
-static constexpr U32 S9GreatestDepth = 34U;
-static constexpr U32 S9GreatestCubicCount = 2048U;
-static constexpr U32 S9GreatestPanelCount = 60000U;
+static constexpr const U32 S9SamplePieceCount = 8U;
+static constexpr const double S9AcceptedErrorShare = 0.8;
+static constexpr const double S9GreatestRangeTurn = 2.0;
+static constexpr const double S9IntegrationAllowance = 1e-12;
+static constexpr const double S9IntegrationErrorShare = 1e-2;
+static constexpr const double S9GreatestFitTurn = 3.0;
+static constexpr const double S9GreatestArmShare = 1.5;
+static constexpr const double S9ArmRegularization = 1e-3;
+static constexpr const U32 S9ArmFitPassCount = 2U;
+static constexpr const U32 S9GreatestTryCount = 6U;
+static constexpr const double S9TargetRatio = 0.97;
+static constexpr const double S9ErrorExponent = 5.0;
+static constexpr const double S9SmallestRangeWidth = 1e-16;
+static constexpr const U32 S9GreatestCubicCount = 2048U;
+static constexpr const U32 S9GreatestPanelCount = 60000U;
 
 
 STATIC_ASSERT(S9SmallestWeight > 0.0);
@@ -358,14 +368,19 @@ STATIC_ASSERT(S9ScanRestartInterval > 0U);
 STATIC_ASSERT(S9ScanRestartInterval <= S9ScanSampleCount);
 STATIC_ASSERT(S9GreatestCoarseNodeCount <= S9GreatestNodeCount);
 STATIC_ASSERT(S9RootTolerance > 0.0);
-STATIC_ASSERT(S9GreatestPanelTurn > 0.0);
+STATIC_ASSERT(S9SamplePieceCount >= 2U);
+STATIC_ASSERT(S9AcceptedErrorShare > 0.0);
+STATIC_ASSERT(S9AcceptedErrorShare <= 1.0);
+STATIC_ASSERT(S9GreatestRangeTurn > 0.0);
+STATIC_ASSERT(S9GreatestTryCount > 0U);
+STATIC_ASSERT(S9TargetRatio < 1.0);
 STATIC_ASSERT(S9CoarseBasePanelCount <= S9BasePanelCount);
 
 
 
-static constexpr U32 S9GreatestNearStepCount = 12U;
-static constexpr double S9NearReach = 2.0;
-static constexpr double S9GreatestNearAngleChange = 0.5;
+static constexpr const U32 S9GreatestNearStepCount = 12U;
+static constexpr const double S9NearReach = 2.0;
+static constexpr const double S9GreatestNearAngleChange = 0.5;
 
 
 static double S9ReduceAngle(const double angle) noexcept
@@ -1463,8 +1478,13 @@ struct S9Approximation final {
 };
 
 
-static FloatPoint S9MeasurePanel(const S9Curve &shape,
-    const double begin, const double width) noexcept
+/**
+ * Returns displacement of the curve over a range of normalized arc length,
+ * measured with a Gauss-Legendre rule of the given order.
+ */
+static FloatPoint S9MeasurePanel(const S9Curve &shape, const double begin,
+    const double width, const double *const nodes,
+    const double *const scales, const U32 nodeCount) noexcept
 {
     ASSERT(begin >= 0.0);
     ASSERT(width > 0.0);
@@ -1473,10 +1493,10 @@ static FloatPoint S9MeasurePanel(const S9Curve &shape,
     double horizontal = 0.0;
     double vertical = 0.0;
 
-    for (U32 index = 0U; index < 16U; index++) {
-        const double t = Min(begin + width * GaussLegendreX_16[index], 1.0);
+    for (U32 index = 0U; index < nodeCount; index++) {
+        const double t = Min(begin + width * nodes[index], 1.0);
         const double angle = shape.TangentAngle(t);
-        const double weight = width * GaussLegendreScale_16[index];
+        const double weight = width * scales[index];
 
         horizontal += weight * cos(angle);
         vertical += weight * sin(angle);
@@ -1486,136 +1506,150 @@ static FloatPoint S9MeasurePanel(const S9Curve &shape,
 }
 
 
-static void S9AddCubic(S9Approximation &approximation,
-    const FloatPoint startPoint, const FloatPoint endPoint,
-    const double startAngle, const double endAngle,
-    const double arcLength) noexcept
+static inline FloatPoint S9CubicPoint(const FloatPoint *const points,
+    const double t) noexcept
 {
-    ASSERT(approximation.Curves != nullptr);
-    ASSERT(approximation.RemainingCubics > 0U);
-    ASSERT(arcLength > 0.0);
+    const double s = 1.0 - t;
 
-    const double handle = arcLength / 3.0;
-    const FloatPoint startDirection(cos(startAngle), sin(startAngle));
-    const FloatPoint endDirection(cos(endAngle), sin(endAngle));
-    const FloatPoint firstControl = startPoint + startDirection * handle;
-    const FloatPoint secondControl = endPoint - endDirection * handle;
-
-    approximation.Curves->CurveTo(firstControl, secondControl, endPoint);
-    approximation.RemainingCubics--;
+    return (s * s * s) * points[0] + (3.0 * s * s * t) * points[1] +
+        (3.0 * s * t * t) * points[2] + (t * t * t) * points[3];
 }
 
 
-static void S9ApproximateRange(S9Approximation &approximation,
-    const double begin, const double end, const U32 depth,
-    const FloatPoint startPoint, FloatPoint &endPoint) noexcept
+static double S9ProjectToCubic(const FloatPoint *const points,
+    const FloatPoint point, const double t) noexcept
 {
-    ASSERT(approximation.Shape != nullptr);
-    ASSERT(begin >= 0.0);
-    ASSERT(end > begin);
-    ASSERT(end <= 1.0 + DBL_EPSILON);
-    ASSERT(depth <= S9GreatestDepth);
+    const double s = 1.0 - t;
+    const FloatPoint first = points[1] - points[0];
+    const FloatPoint second = points[2] - points[1];
+    const FloatPoint third = points[3] - points[2];
+    const FloatPoint offset = S9CubicPoint(points, t) - point;
+    const FloatPoint derivative = (3.0 * s * s) * first +
+        (6.0 * s * t) * second + (3.0 * t * t) * third;
+    const FloatPoint secondDerivative = (6.0 * s) * (second - first) +
+        (6.0 * t) * (third - second);
+    const double slope = offset.Dot(derivative);
+    const double curvature = derivative.Dot(derivative) +
+        offset.Dot(secondDerivative);
 
-    const S9Curve &shape = *approximation.Shape;
-    const double width = end - begin;
-    const double middle = begin + 0.5 * width;
-    const double quarterWidth = 0.25 * width;
-    const double startAngle = shape.TangentAngle(begin);
-
-    FloatPoint piecePoint = startPoint;
-
-    FloatPoint samplePoints[3] = {
-        startPoint,
-        startPoint,
-        startPoint
-    };
-
-    double sampleAngles[3] = {
-        startAngle,
-        startAngle,
-        startAngle
-    };
-
-    double variation = 0.0;
-    double pieceAngle = startAngle;
-
-    for (U32 index = 0U; index < 4U; index++) {
-        const double pieceBegin = begin + quarterWidth * double(index);
-        const double pieceEnd = Min(pieceBegin + quarterWidth, 1.0);
-        const FloatPoint displacement = S9MeasurePanel(shape,
-            pieceBegin, quarterWidth);
-        const double nextAngle = shape.TangentAngle(pieceEnd);
-
-        piecePoint += displacement;
-        variation += Abs(nextAngle - pieceAngle);
-        pieceAngle = nextAngle;
-
-        if (index < 3U) {
-            samplePoints[index] = piecePoint;
-            sampleAngles[index] = pieceAngle;
-        }
+    if (!(curvature > 0.0)) {
+        return t;
     }
 
-    const double endAngle = pieceAngle;
-    const double splitTurn = endAngle - startAngle;
-    const FloatPoint splitDisplacement = piecePoint - startPoint;
-    const double turnMagnitude = Max(variation, Abs(splitTurn));
-    bool needsSplit = false;
+    return Clamp(t - slope / curvature, 0.0, 1.0);
+}
 
-    if (turnMagnitude > S9GreatestPanelTurn) {
-        needsSplit = true;
+
+/**
+ * Measured range of the curve and the cubic curve fitted to it.
+ */
+struct S9RangeFit final {
+    FloatPoint EndPoint;
+    double StartAngle = 0.0;
+    double EndAngle = 0.0;
+    double StartArm = 0.0;
+    double EndArm = 0.0;
+    double Ratio = 0.0;
+};
+
+
+static bool S9FitArms(const FloatPoint *const points,
+    const double *const angles, const double arcLength, double &startArm,
+    double &endArm, double *const parameters) noexcept
+{
+    static constexpr const U32 Count = S9SamplePieceCount;
+
+    const FloatPoint startPoint = points[0];
+    const FloatPoint endPoint = points[Count];
+    const FloatPoint startDirection(cos(angles[0]), sin(angles[0]));
+    const FloatPoint endDirection(cos(angles[Count]), sin(angles[Count]));
+    const double greatestArm = S9GreatestArmShare * arcLength;
+    const double third = arcLength / 3.0;
+    const double weight = S9ArmRegularization * S9ArmRegularization;
+
+    FloatPoint normals[Count];
+
+    for (U32 index = 1U; index < Count; index++) {
+        normals[index] = FloatPoint(-sin(angles[index]), cos(angles[index]));
     }
 
-    if (!needsSplit) {
-        const FloatPoint wholeDisplacement = S9MeasurePanel(shape,
-            begin, width);
-        const FloatPoint difference = wholeDisplacement - splitDisplacement;
-        const double error = Hypot(difference.X, difference.Y);
-        const double share = S9IntegrationAllowance * width;
-        const double scale = width + Abs(startPoint.X) + Abs(startPoint.Y) +
-            Abs(piecePoint.X) + Abs(piecePoint.Y);
-        const double floor = 32.0 * DBL_EPSILON * scale;
-        const double panelAllowance = Max(share, floor);
+    for (U32 pass = 0U; pass < S9ArmFitPassCount; pass++) {
+        // Normal equations, pulled weakly towards arms of a third of the
+        // arc length so that a straight range has a solution.
+        double startStart = weight;
+        double startEnd = 0.0;
+        double endEnd = weight;
+        double startRight = weight * third;
+        double endRight = weight * third;
 
-        if (error > panelAllowance) {
-            needsSplit = true;
-        }
-    }
-
-    // The cubic curve is compared at three interior points, because it can
-    // pass through the middle point and still leave the curve.
-    if (!needsSplit) {
-        const double arcLength = width * shape.Length;
-        const double handle = arcLength / 3.0;
-        const FloatPoint startDirection(cos(startAngle), sin(startAngle));
-        const FloatPoint endDirection(cos(endAngle), sin(endAngle));
-        const FloatPoint firstControl = startPoint + startDirection * handle;
-        const FloatPoint secondControl = piecePoint - endDirection * handle;
-        const double parameters[3] = {0.25, 0.5, 0.75};
-
-        for (U32 index = 0U; index < 3U; index++) {
+        for (U32 index = 1U; index < Count; index++) {
             const double t = parameters[index];
             const double s = 1.0 - t;
             const double startShare = s * s * s;
             const double firstShare = 3.0 * s * s * t;
             const double secondShare = 3.0 * s * t * t;
             const double endShare = t * t * t;
-            const FloatPoint onCubic = startShare * startPoint +
-                firstShare * firstControl + secondShare * secondControl +
-                endShare * piecePoint;
-            const double sampleAngle = sampleAngles[index];
-            const FloatPoint across(-sin(sampleAngle), cos(sampleAngle));
-            const FloatPoint cubicError = onCubic - samplePoints[index];
-            const double crossDistance = cubicError.X * across.X +
-                cubicError.Y * across.Y;
+            const FloatPoint normal = normals[index];
+            const FloatPoint fixed = (startShare + firstShare) * startPoint +
+                (secondShare + endShare) * endPoint;
+            const double constant = normal.Dot(fixed - points[index]);
+            const double startFactor = firstShare *
+                normal.Dot(startDirection);
+            const double endFactor = -secondShare * normal.Dot(endDirection);
 
-            if (Abs(crossDistance) > approximation.MaximumError) {
-                needsSplit = true;
-            }
+            startStart += startFactor * startFactor;
+            startEnd += startFactor * endFactor;
+            endEnd += endFactor * endFactor;
+            startRight -= startFactor * constant;
+            endRight -= endFactor * constant;
+        }
+
+        const double determinant = startStart * endEnd - startEnd * startEnd;
+
+        if (!(Abs(determinant) > 0.0)) {
+            return false;
+        }
+
+        startArm = (startRight * endEnd - endRight * startEnd) / determinant;
+        endArm = (startStart * endRight - startEnd * startRight) /
+            determinant;
+
+        if (!(startArm > 0.0 and endArm > 0.0 and startArm < greatestArm and
+            endArm < greatestArm))
+        {
+            return false;
+        }
+
+        const FloatPoint cubic[4] = {
+            startPoint,
+            startPoint + startDirection * startArm,
+            endPoint - endDirection * endArm,
+            endPoint
+        };
+
+        for (U32 index = 1U; index < Count; index++) {
+            parameters[index] = S9ProjectToCubic(cubic, points[index],
+                parameters[index]);
         }
     }
 
-    static constexpr U32 spent = 5U;
+    return true;
+}
+
+
+/**
+ * Measures a range of the curve and fits one cubic curve to it.
+ */
+static void S9FitRange(S9Approximation &approximation, const double begin,
+    const double end, const FloatPoint startPoint, S9RangeFit &fit) noexcept
+{
+    ASSERT(approximation.Shape != nullptr);
+    ASSERT(begin >= 0.0);
+    ASSERT(end > begin);
+    ASSERT(end <= 1.0 + DBL_EPSILON);
+
+    static constexpr const U32 Count = S9SamplePieceCount;
+    static constexpr const U32 spent = 5U;
 
     if (approximation.RemainingMeasurements > spent) {
         approximation.RemainingMeasurements -= spent;
@@ -1624,22 +1658,115 @@ static void S9ApproximateRange(S9Approximation &approximation,
         approximation.Failed = true;
     }
 
-    if (needsSplit and depth < S9GreatestDepth and !approximation.Failed) {
-        FloatPoint innerPoint;
+    const S9Curve &shape = *approximation.Shape;
+    const double width = end - begin;
+    const double pieceWidth = width / double(Count);
 
-        S9ApproximateRange(approximation, begin, middle, depth + 1U,
-            startPoint, innerPoint);
-        S9ApproximateRange(approximation, middle, end, depth + 1U,
-            innerPoint, endPoint);
+    FloatPoint points[Count + 1U];
+    double angles[Count + 1U];
 
-        return;
+    points[0] = startPoint;
+    angles[0] = shape.TangentAngle(begin);
+
+    double variation = 0.0;
+
+    for (U32 index = 0U; index < Count; index++) {
+        const double pieceBegin = begin + pieceWidth * double(index);
+        const double pieceEnd = Min(pieceBegin + pieceWidth, 1.0);
+        const FloatPoint displacement = S9MeasurePanel(shape, pieceBegin,
+            pieceWidth, GaussLegendreX_8, GaussLegendreScale_8, 8U);
+
+        points[index + 1U] = points[index] + displacement;
+        angles[index + 1U] = shape.TangentAngle(pieceEnd);
+        variation += Abs(angles[index + 1U] - angles[index]);
     }
 
-    endPoint = piecePoint;
+    const FloatPoint endPoint = points[Count];
+    const double turn = Max(variation, Abs(angles[Count] - angles[0]));
 
-    if (approximation.Failed) {
-        return;
+    // Panels of the range must agree with one panel of the whole range.
+    const FloatPoint wholeDisplacement = S9MeasurePanel(shape, begin, width,
+        GaussLegendreX_16, GaussLegendreScale_16, 16U);
+    const FloatPoint difference = wholeDisplacement - (endPoint - startPoint);
+    const double integrationError = Hypot(difference.X, difference.Y);
+    const double scale = width + Abs(startPoint.X) + Abs(startPoint.Y) +
+        Abs(endPoint.X) + Abs(endPoint.Y);
+    const double integrationAllowance = Max(Max(
+        S9IntegrationAllowance * width,
+        S9IntegrationErrorShare * approximation.MaximumError),
+        32.0 * DBL_EPSILON * scale);
+    const bool isAccurate = integrationError <= integrationAllowance;
+
+    const double arcLength = width * shape.Length;
+    double startArm = arcLength / 3.0;
+    double endArm = startArm;
+    double parameters[Count];
+
+    for (U32 index = 1U; index < Count; index++) {
+        parameters[index] = double(index) / double(Count);
     }
+
+    if (turn < S9GreatestFitTurn) {
+        double fittedStartArm = startArm;
+        double fittedEndArm = endArm;
+        const bool isFitted = S9FitArms(points, angles, arcLength,
+            fittedStartArm, fittedEndArm, parameters);
+
+        if (isFitted) {
+            startArm = fittedStartArm;
+            endArm = fittedEndArm;
+        } else {
+            for (U32 index = 1U; index < Count; index++) {
+                parameters[index] = double(index) / double(Count);
+            }
+        }
+    }
+
+    const FloatPoint startDirection(cos(angles[0]), sin(angles[0]));
+    const FloatPoint endDirection(cos(angles[Count]), sin(angles[Count]));
+    const FloatPoint cubic[4] = {
+        startPoint,
+        startPoint + startDirection * startArm,
+        endPoint - endDirection * endArm,
+        endPoint
+    };
+
+    double distance = 0.0;
+
+    for (U32 index = 1U; index < Count; index++) {
+        const double t = S9ProjectToCubic(cubic, points[index],
+            parameters[index]);
+        const FloatPoint offset = S9CubicPoint(cubic, t) - points[index];
+
+        distance = Max(distance, Hypot(offset.X, offset.Y));
+    }
+
+    const double acceptedDistance = S9AcceptedErrorShare *
+        approximation.MaximumError;
+    double ratio = Max(distance / acceptedDistance,
+        turn / S9GreatestRangeTurn);
+
+    if (!isAccurate) {
+        ratio = Max(ratio, 2.0);
+    }
+
+    if (!isfinite(ratio)) {
+        ratio = 4.0;
+    }
+
+    fit.EndPoint = endPoint;
+    fit.StartAngle = angles[0];
+    fit.EndAngle = angles[Count];
+    fit.StartArm = startArm;
+    fit.EndArm = endArm;
+    fit.Ratio = ratio;
+}
+
+
+static void S9AddCubic(S9Approximation &approximation,
+    const FloatPoint startPoint, const S9RangeFit &fit) noexcept
+{
+    ASSERT(approximation.Curves != nullptr);
 
     if (approximation.RemainingCubics == 0U) {
         approximation.Failed = true;
@@ -1647,10 +1774,127 @@ static void S9ApproximateRange(S9Approximation &approximation,
         return;
     }
 
-    const double arcLength = width * shape.Length;
+    const FloatPoint startDirection(cos(fit.StartAngle),
+        sin(fit.StartAngle));
+    const FloatPoint endDirection(cos(fit.EndAngle), sin(fit.EndAngle));
+    const FloatPoint firstControl = startPoint +
+        startDirection * fit.StartArm;
+    const FloatPoint secondControl = fit.EndPoint -
+        endDirection * fit.EndArm;
 
-    S9AddCubic(approximation, startPoint, endPoint, startAngle, endAngle,
-        arcLength);
+    approximation.Curves->CurveTo(firstControl, secondControl,
+        fit.EndPoint);
+    approximation.RemainingCubics--;
+}
+
+
+static void S9ApproximateShape(S9Approximation &approximation) noexcept
+{
+    ASSERT(approximation.Shape != nullptr);
+
+    double position = 0.0;
+    double guess = 1.0;
+    FloatPoint startPoint;
+
+    while (position < 1.0 and !approximation.Failed) {
+        const double remaining = 1.0 - position;
+        double width = Min(guess, remaining);
+
+        if (remaining - width < 0.25 * width) {
+            width = remaining;
+        }
+
+        S9RangeFit best;
+
+        double bestWidth = 0.0;
+        double failedWidth = INFINITY;
+        double previousWidth = 0.0;
+        double previousRatio = 0.0;
+
+        for (U32 tryIndex = 0U; ; tryIndex++) {
+            S9RangeFit fit;
+
+            S9FitRange(approximation, position, position + width,
+                startPoint, fit);
+
+            if (approximation.Failed) {
+                return;
+            }
+
+            if (fit.Ratio <= 1.0) {
+                if (width > bestWidth) {
+                    best = fit;
+                    bestWidth = width;
+                }
+            } else {
+                failedWidth = Min(failedWidth, width);
+            }
+
+            double exponent = S9ErrorExponent;
+
+            if (previousWidth > 0.0 and fit.Ratio > 0.0 and
+                previousRatio > 0.0 and
+                Abs(log(width / previousWidth)) > 1e-3)
+            {
+                exponent = Clamp(log(fit.Ratio / previousRatio) /
+                    log(width / previousWidth), 2.0, 10.0);
+            }
+
+            previousWidth = width;
+            previousRatio = fit.Ratio;
+
+            const bool done = bestWidth >= remaining or
+                tryIndex + 1U >= S9GreatestTryCount;
+
+            if (done and bestWidth > 0.0) {
+                break;
+            }
+
+            double next = 4.0 * width;
+
+            if (fit.Ratio > 0.0) {
+                next = width * pow(S9TargetRatio / fit.Ratio,
+                    1.0 / exponent);
+            }
+
+            next = Clamp(next, 0.125 * width, 4.0 * width);
+            next = Min(next, remaining);
+
+            if (remaining - next < 0.25 * next) {
+                next = remaining;
+            }
+
+            if (bestWidth <= 0.0) {
+                next = Min(next, 0.7 * failedWidth);
+            } else {
+                if (next >= failedWidth) {
+                    next = sqrt(bestWidth * failedWidth);
+                }
+
+                if (next < 1.05 * bestWidth) {
+                    break;
+                }
+            }
+
+            if (next < S9SmallestRangeWidth) {
+                approximation.Failed = true;
+
+                return;
+            }
+
+            width = next;
+        }
+
+        S9AddCubic(approximation, startPoint, best);
+
+        startPoint = best.EndPoint;
+        position = bestWidth >= remaining ? 1.0 : position + bestWidth;
+
+        const double growth = pow(S9TargetRatio / Max(best.Ratio, 1e-3),
+            1.0 / S9ErrorExponent);
+
+        guess = bestWidth * Clamp(growth, 0.5, 2.0);
+    }
 }
 
 
@@ -1671,9 +1915,7 @@ static bool S9TryApproximateSolvedShape(const S9Curve &solved,
 
     curves.Restart(startPoint);
 
-    FloatPoint finalPoint;
-
-    S9ApproximateRange(approximation, 0.0, 1.0, 0U, startPoint, finalPoint);
+    S9ApproximateShape(approximation);
 
     const U32 curveCount = curves.GetCurveCount();
     if (approximation.Failed or curveCount == 0U) {

@@ -764,8 +764,9 @@ static constexpr double S9OscillationDamping = 0.7;
  * Returns the distance between the S9 curve of a segment and its cubic
  * curves, as a fraction of the chord length, clamped to the range from
  * S9MinCubicApproximationError to S9MaxCubicApproximationError. NaN gives
- * S9CubicApproximationError. The conversion checks three points per cubic curve,
- * thus the distance can be a little larger.
+ * S9CubicApproximationError. The conversion checks seven points per cubic
+ * curve against a smaller distance, so that the distance between them stays
+ * within the limit.
  */
 static inline double S9ClampCubicError(const double maximumError) noexcept
 {
