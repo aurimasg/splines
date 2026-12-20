@@ -1,5 +1,6 @@
 
 #include "BSplineInterpolation.h"
+#include "LineSegments.h"
 #include "PolynomialSpan.h"
 #include "SplineQuarticC3.h"
 
@@ -149,7 +150,9 @@ static void QuarticSolve(const U32 count, const FloatPoint *const knots,
 void SolveQuarticC3Cyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves, const double tolerance) noexcept
 {
-    if (count >= 3U) {
+    if (count < 3U) {
+        CreateLineSegments(count, knots, true, curves);
+    } else {
         QuarticSolve(count, knots, true, curves, tolerance);
     }
 }
@@ -158,7 +161,11 @@ void SolveQuarticC3Cyclic(const U32 count, const FloatPoint *knots,
 void SolveQuarticC3Acyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves, const double tolerance) noexcept
 {
-    if (count >= 3U) {
-        QuarticSolve(count, knots, false, curves, tolerance);
+    if (count < 3U) {
+        CreateLineSegments(count, knots, false, curves);
+
+        return;
     }
+
+    QuarticSolve(count, knots, false, curves, tolerance);
 }

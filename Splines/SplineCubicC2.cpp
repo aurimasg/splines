@@ -1,5 +1,6 @@
 
 #include "LinearSolver.h"
+#include "LineSegments.h"
 #include "SplineCubicC2.h"
 
 
@@ -165,40 +166,26 @@ static void DoSolveCubicC2Acyclic(const U32 count,
 void SolveCubicC2Cyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves)
 {
-    if (count > 0) {
-        ASSERT(knots != nullptr);
+    if (count < 3U) {
+        CreateLineSegments(count, knots, true, curves);
 
-        if (count == 1) {
-            //l[0] = FloatPoint(0, 0);
-            //r[0] = FloatPoint(0, 0);
-        } else if (count == 2) {
-            //l[0] = FloatPoint(0, 0);
-            //r[0] = FloatPoint(0, 0);
-            //l[1] = FloatPoint(0, 0);
-            //r[1] = FloatPoint(0, 0);
-        } else {
-            DoSolveCubicC2Cyclic(count, knots, curves);
-        }
+        return;
     }
+
+    ASSERT(knots != nullptr);
+
+    DoSolveCubicC2Cyclic(count, knots, curves);
 }
 
 
 void SolveCubicC2Acyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves)
 {
-    if (count > 0) {
+    if (count < 3U) {
+        CreateLineSegments(count, knots, false, curves);
+    } else {
         ASSERT(knots != nullptr);
 
-        if (count == 1) {
-            //l[0] = FloatPoint(0, 0);
-            //r[0] = FloatPoint(0, 0);
-        } else if (count == 2) {
-            //l[0] = FloatPoint(0, 0);
-            //r[0] = FloatPoint(0, 0);
-            //l[1] = FloatPoint(0, 0);
-            //r[1] = FloatPoint(0, 0);
-        } else {
-            DoSolveCubicC2Acyclic(count, knots, curves);
-        }
+        DoSolveCubicC2Acyclic(count, knots, curves);
     }
 }

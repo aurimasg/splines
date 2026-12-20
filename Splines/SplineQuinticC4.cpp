@@ -1,5 +1,6 @@
 
 #include "BSplineInterpolation.h"
+#include "LineSegments.h"
 #include "PolynomialSpan.h"
 #include "SplineQuinticC4.h"
 
@@ -96,16 +97,22 @@ static void QuinticSolve(const U32 count, const FloatPoint *const knots,
 void SolveQuinticC4Cyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves, const double tolerance) noexcept
 {
-    if (count >= 3U) {
-        QuinticSolve(count, knots, true, curves, tolerance);
+    if (count < 3U) {
+        CreateLineSegments(count, knots, true, curves);
+
+        return;
     }
+
+    QuinticSolve(count, knots, true, curves, tolerance);
 }
 
 
 void SolveQuinticC4Acyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves, const double tolerance) noexcept
 {
-    if (count >= 3U) {
+    if (count < 3U) {
+        CreateLineSegments(count, knots, false, curves);
+    } else {
         QuinticSolve(count, knots, false, curves, tolerance);
     }
 }

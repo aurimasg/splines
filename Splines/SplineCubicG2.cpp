@@ -1,6 +1,7 @@
 
 #include "AngleRange.h"
 #include "LinearSolver.h"
+#include "LineSegments.h"
 #include "SplineCubicG2.h"
 #include "UnitCubicCurve.h"
 
@@ -743,6 +744,12 @@ static constexpr double MaximumNewtonError = 1e-15;
 void SolveCubicG2Acyclic(const U32 count, const FloatPoint * const knots,
     CurveArray<CubicCurve> &curves) noexcept
 {
+    if (count < 2U) {
+        CreateLineSegments(count, knots, false, curves);
+
+        return;
+    }
+
     const U32 segmentCount = count - 1;
 
     double *segmentLengths = AllocElements<double>(segmentCount);
@@ -1059,6 +1066,12 @@ void SolveCubicG2Acyclic(const U32 count, const FloatPoint * const knots,
 void SolveCubicG2Cyclic(const U32 count, const FloatPoint * const knots,
     CurveArray<CubicCurve> &curves) noexcept
 {
+    if (count < 3U) {
+        CreateLineSegments(count, knots, true, curves);
+
+        return;
+    }
+
     // See SolveCubicG2Acyclic for more comments.
     const U32 firstKnotIndex = 0;
     const U32 firstSegmentIndex = 0;

@@ -1,6 +1,7 @@
 
 #include "AngleRange.h"
 #include "LinearSolver.h"
+#include "LineSegments.h"
 #include "S9Curve.h"
 #include "SplineS9.h"
 
@@ -2156,6 +2157,12 @@ void S9SolveAcyclicExplicit(const U32 count,
     const FloatPoint * const knots, const S9SplineEndControls &controls,
     const double maximumError, CurveArray<CubicCurve> &curves) noexcept
 {
+    if (count < 2U) {
+        CreateLineSegments(count, knots, false, curves);
+
+        return;
+    }
+
     const double cubicError = S9ClampCubicError(maximumError);
     const U32 segmentCount = count - 1;
     const U32 segmentCurveCount = segmentCount;
@@ -2364,6 +2371,12 @@ void S9SolveAcyclic(const U32 count, const FloatPoint * const knots,
 void S9SolveCyclic(const U32 count, const FloatPoint * const knots,
     const double maximumError, CurveArray<CubicCurve> &curves) noexcept
 {
+    if (count < 3U) {
+        CreateLineSegments(count, knots, true, curves);
+
+        return;
+    }
+
     const double cubicError = S9ClampCubicError(maximumError);
     const U32 firstKnotIndex = 0;
     const U32 firstSegmentIndex = 0;

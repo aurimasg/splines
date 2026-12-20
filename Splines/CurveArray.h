@@ -107,6 +107,16 @@ public:
     template <typename... PointTypes>
     void CurveTo(const PointTypes... points) noexcept;
 
+
+    /**
+     * Appends one curve which is a straight line from the current endpoint.
+     * Its control points are evenly spaced along the line.
+     *
+     * @param point End point of the line to copy. Both coordinates must be
+     * finite.
+     */
+    void LineTo(const FloatPoint point) noexcept;
+
 private:
 
     void ReserveForPointCount(const U32 pointCount) noexcept;
@@ -234,6 +244,29 @@ inline void CurveArray<T>::CurveTo(const PointTypes... points) noexcept
         mPoints[mPointCount + index] = point;
     }
 
+    mPointCount = pointCount;
+}
+
+
+template <typename T>
+inline void CurveArray<T>::LineTo(const FloatPoint point) noexcept {
+    ASSERT(mPointCount > 0U);
+    ASSERT(mPointCount <= UINT32_MAX - Degree);
+    ASSERT(NumberIsFinite(point.X));
+    ASSERT(NumberIsFinite(point.Y));
+
+    const FloatPoint start = mPoints[mPointCount - 1U];
+    const U32 pointCount = mPointCount + Degree;
+
+    ReserveForPointCount(pointCount);
+
+    for (U32 i = 1U; i < Degree; i++) {
+        const double t = double(i) / double(Degree);
+
+        mPoints[mPointCount + i - 1U] = InterpolateLinear(start, point, t);
+    }
+
+    mPoints[pointCount - 1U] = point;
     mPointCount = pointCount;
 }
 

@@ -1,6 +1,7 @@
 
 #include "DeduplicatePoints.h"
 #include "LinearSolver.h"
+#include "LineSegments.h"
 #include "SplineHobby.h"
 
 
@@ -207,44 +208,34 @@ static void DoSolveHobbyAcyclic(const U32 count, const FloatPoint *knots,
 void SolveHobbyCyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves)
 {
-    if (count > 0) {
-        ASSERT(knots != nullptr);
+    if (count < 3U) {
+        CreateLineSegments(count, knots, true, curves);
 
-        if (count == 1) {
-            //l[0] = FloatPoint(0, 0);
-            //r[0] = FloatPoint(0, 0);
-        } else if (count == 2) {
-            //l[0] = FloatPoint(0, 0);
-            //r[0] = FloatPoint(0, 0);
-            //l[1] = FloatPoint(0, 0);
-            //r[1] = FloatPoint(0, 0);
-        } else {
-            DoSolveHobbyCyclic(count, knots, curves);
-        }
+        return;
     }
+
+    ASSERT(knots != nullptr);
+
+    DoSolveHobbyCyclic(count, knots, curves);
 }
 
 
 void SolveHobbyAcyclic(const U32 count, const FloatPoint *knots,
     CurveArray<CubicCurve> &curves, const double omega)
 {
-    if (count > 0) {
+    if (count < 2U) {
+        CreateLineSegments(count, knots, false, curves);
+    } else {
         ASSERT(knots != nullptr);
 
         FloatPoint *d = new FloatPoint[count];
 
+        // Fewer than three knots can remain.
         const U32 n = DeduplicatePoints(count, knots, d);
 
-        if (n == 1) {
-            curves.Restart(d[0]);
-        } else if (n == 2) {
-            curves.Restart(d[0]);
-
-            const FloatPoint cp0 = InterpolateLinear(d[0], d[1], 1.0 / 3.0);
-            const FloatPoint cp1 = InterpolateLinear(d[0], d[1], 2.0 / 3.0);
-
-            curves.CurveTo(cp0, cp1, d[1]);
-        } else if (n > 2) {
+        if (n < 3U) {
+            CreateLineSegments(n, d, false, curves);
+        } else {
             DoSolveHobbyAcyclic(n, d, curves, omega);
         }
 

@@ -1,5 +1,6 @@
 
 #include "LinearSolver.h"
+#include "LineSegments.h"
 #include "SplineKappa.h"
 
 
@@ -203,11 +204,13 @@ static void KappaWriteFiniteCurves(const QuadraticCurve *const quadratics,
 void SolveKappaCyclic(const FloatPoint *knots, const U32 count,
     CurveArray<QuadraticCurve> &curves)
 {
-    curves.Erase();
-
     if (count < 3U or knots == nullptr) {
+        CreateLineSegments(count, knots, true, curves);
+
         return;
     }
+
+    curves.Erase();
 
     const U32 n = count;
 
@@ -332,11 +335,13 @@ void SolveKappaCyclic(const FloatPoint *knots, const U32 count,
 void SolveKappaAcyclic(const FloatPoint *knots, const U32 count,
     CurveArray<QuadraticCurve> &curves)
 {
-    curves.Erase();
-
     if (count < 4U or knots == nullptr) {
+        CreateLineSegments(count, knots, false, curves);
+
         return;
     }
+
+    curves.Erase();
 
     const U32 n = count - 2;
 
