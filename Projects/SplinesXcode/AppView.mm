@@ -52,12 +52,12 @@ struct SplineTypeName final {
 
 static constexpr SplineTypeName SplineTypeNames[] = {
     { "S9", SplineType::S9 },
-    { "Cubic C2", SplineType::CubicC2 },
-    { "Cubic G2", SplineType::CubicG2 },
+    { "Cubic C²", SplineType::CubicC2 },
+    { "Cubic G²", SplineType::CubicG2 },
     { "Hobby", SplineType::Hobby },
     { "Kappa", SplineType::Kappa },
-    { "Quartic C3", SplineType::QuarticC3 },
-    { "Quintic C4", SplineType::QuinticC4 }
+    { "Quartic C³", SplineType::QuarticC3 },
+    { "Quintic C⁴", SplineType::QuinticC4 }
 };
 
 
@@ -505,7 +505,7 @@ static void SolveSpline(const SplineType type, const bool isCyclic,
     mBeziersSwitch.action = @selector(updateSplines:);
 
     NSTextField *beziersLabel = [NSTextField
-        labelWithString:@"Display cubic Beziers"];
+        labelWithString:@"Display cubic Béziers"];
 
     [self addControl:mBeziersSwitch];
     [self addControl:beziersLabel];
@@ -626,7 +626,7 @@ static void SolveSpline(const SplineType type, const bool isCyclic,
 
 
 - (void)drawRect:(NSRect)dirtyRect {
-    [NSColor.whiteColor setFill];
+    [[NSColor colorWithSRGBRed:0.949 green:0.949 blue:0.949 alpha:1] setFill];
 
     NSRectFill(self.bounds);
 
