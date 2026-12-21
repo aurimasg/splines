@@ -503,7 +503,7 @@ static constexpr double S9BracketStepGrowth = 4.0;
 static inline bool S9DeltaIsBelowRoot(const double value,
     const bool lowIsNegative) noexcept
 {
-    const bool isNegative = signbit(value);
+    const bool isNegative = SignBit(value);
 
     return isNegative == lowIsNegative;
 }
@@ -567,7 +567,7 @@ static double S9SolveKnotAngle(const double prevKnotAngle,
 
         lowSign = 1;
 
-        if (signbit(lowValue)) {
+        if (SignBit(lowValue)) {
             lowSign = -1;
         }
     }
@@ -771,7 +771,7 @@ static constexpr double S9OscillationDamping = 0.7;
  */
 static inline double S9ClampCubicError(const double maximumError) noexcept
 {
-    if (isnan(maximumError)) {
+    if (IsNaN(maximumError)) {
         return S9CubicApproximationError;
     }
 

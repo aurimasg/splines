@@ -192,6 +192,15 @@ static inline bool NumberIsFinite(const double x) {
 
 
 /**
+ * Returns true if the sign bit of a given double precision floating point
+ * number is set. That is the case for negative numbers and negative zero.
+ */
+static inline bool SignBit(const double x) {
+    return copysign(1.0, x) < 0.0;
+}
+
+
+/**
  * Ratio of the circumference of a circle to its diameter.
  */
 static constexpr double Pi = 3.141592653589793238462643383279502884;
