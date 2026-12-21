@@ -197,8 +197,8 @@ static inline void S9KeepShape(const S9Curve &shape,
 static inline double S9EndAlignment(const double alpha,
     const double beta) noexcept
 {
-    ASSERT(isfinite(alpha));
-    ASSERT(isfinite(beta));
+    ASSERT(NumberIsFinite(alpha));
+    ASSERT(NumberIsFinite(beta));
 
     static constexpr const double T = 0.9;
 
@@ -216,7 +216,7 @@ static inline double S9EndAlignment(const double alpha,
  */
 static inline double S9AlignmentWeight(const double alignment) noexcept
 {
-    ASSERT(isfinite(alignment));
+    ASSERT(NumberIsFinite(alignment));
     ASSERT(fabs(alignment) <= 1.0);
 
     return Max(pow(Abs(alignment), 2.8), 1.7e-10);
@@ -225,7 +225,7 @@ static inline double S9AlignmentWeight(const double alignment) noexcept
 
 static inline double S9WeightEta(const double weight) noexcept
 {
-    ASSERT(isfinite(weight));
+    ASSERT(NumberIsFinite(weight));
     ASSERT(fabs(weight) <= 1.0);
 
     // return 2.4 * pow(cos((M_PI / 2.0) * weight), 6.0);
@@ -241,8 +241,8 @@ static inline double S9WeightEta(const double weight) noexcept
 static inline S9CurveParameters S9ParametersFromAngles(const double alpha,
     const double beta) noexcept
 {
-    ASSERT(isfinite(alpha));
-    ASSERT(isfinite(beta));
+    ASSERT(NumberIsFinite(alpha));
+    ASSERT(NumberIsFinite(beta));
 
     const double startAlignment = S9EndAlignment(alpha, beta);
     const double endAlignment = S9EndAlignment(beta, alpha);
@@ -284,8 +284,8 @@ static inline S9CurveParameters S9ParametersFromAngles(const double alpha,
 static inline bool S9TrySolveCurve(const double alpha, const double beta,
     S9Curve &curve) noexcept
 {
-    ASSERT(isfinite(alpha));
-    ASSERT(isfinite(beta));
+    ASSERT(NumberIsFinite(alpha));
+    ASSERT(NumberIsFinite(beta));
 
     const S9CurveParameters parameters = S9ParametersFromAngles(alpha, beta);
 
@@ -296,8 +296,8 @@ static inline bool S9TrySolveCurve(const double alpha, const double beta,
 static inline bool S9TrySolveCurveNear(const double alpha, const double beta,
     const S9Curve &nearby, S9Curve &curve) noexcept
 {
-    ASSERT(isfinite(alpha));
-    ASSERT(isfinite(beta));
+    ASSERT(NumberIsFinite(alpha));
+    ASSERT(NumberIsFinite(beta));
     ASSERT(nearby.Length > 0.0);
 
     const S9CurveParameters parameters = S9ParametersFromAngles(alpha, beta);
@@ -310,8 +310,8 @@ static inline bool S9TryCalculateEndCurvatures(const double alpha,
     const double beta, const S9Curve *const nearby, S9Curve &curve,
     double &startCurvature, double &endCurvature) noexcept
 {
-    ASSERT(isfinite(alpha));
-    ASSERT(isfinite(beta));
+    ASSERT(NumberIsFinite(alpha));
+    ASSERT(NumberIsFinite(beta));
 
     S9Curve solved;
     bool isSolved = false;
@@ -528,8 +528,8 @@ static double S9SolveKnotAngle(const double prevKnotAngle,
     const double previousUpdate, S9SegmentCurve &prevCurve,
     S9SegmentCurve &nextCurve, I8 &lowSign) noexcept
 {
-    ASSERT(isfinite(currentKnotAngle));
-    ASSERT(isfinite(previousUpdate));
+    ASSERT(NumberIsFinite(currentKnotAngle));
+    ASSERT(NumberIsFinite(previousUpdate));
     ASSERT(prevSegmentLength > DBL_EPSILON);
     ASSERT(nextSegmentLength > DBL_EPSILON);
     ASSERT(lowSign >= -1 and lowSign <= 1);
@@ -559,7 +559,7 @@ static double S9SolveKnotAngle(const double prevKnotAngle,
             nextKnotAngle, prevSegmentAngle, nextSegmentAngle,
             prevSegmentLength, nextSegmentLength, nullptr, nullptr);
 
-        if (!isfinite(lowValue)) {
+        if (!NumberIsFinite(lowValue)) {
             return S9BisectionAngle(prevKnotAngle, nextKnotAngle,
                 prevSegmentAngle, nextSegmentAngle, prevSegmentLength,
                 nextSegmentLength, &prevCurve, &nextCurve);
@@ -578,7 +578,7 @@ static double S9SolveKnotAngle(const double prevKnotAngle,
         nextKnotAngle, prevSegmentAngle, nextSegmentAngle, prevSegmentLength,
         nextSegmentLength, &prevCurve, &nextCurve);
 
-    if (!isfinite(guessValue)) {
+    if (!NumberIsFinite(guessValue)) {
         lowSign = 0;
 
         return S9BisectionAngle(prevKnotAngle, nextKnotAngle,
@@ -614,7 +614,7 @@ static double S9SolveKnotAngle(const double prevKnotAngle,
             candidate, nextKnotAngle, prevSegmentAngle, nextSegmentAngle,
             prevSegmentLength, nextSegmentLength, &prevCurve, &nextCurve);
 
-        if (!isfinite(candidateValue)) {
+        if (!NumberIsFinite(candidateValue)) {
             break;
         }
 
@@ -681,7 +681,7 @@ static double S9SolveKnotAngle(const double prevKnotAngle,
             candidate, nextKnotAngle, prevSegmentAngle, nextSegmentAngle,
             prevSegmentLength, nextSegmentLength, &prevCurve, &nextCurve);
 
-        if (!isfinite(candidateValue)) {
+        if (!NumberIsFinite(candidateValue)) {
             lowSign = 0;
 
             return S9BisectionAngle(prevKnotAngle, nextKnotAngle,
@@ -814,8 +814,8 @@ static inline bool S9TryCreateCurve(const double alpha, const double beta,
     const double maximumError, S9Curve &curve,
     CurveArray<CubicCurve> &curves) noexcept
 {
-    ASSERT(isfinite(alpha));
-    ASSERT(isfinite(beta));
+    ASSERT(NumberIsFinite(alpha));
+    ASSERT(NumberIsFinite(beta));
     ASSERT(maximumError > 0.0);
 
     S9Curve solved;
@@ -847,8 +847,8 @@ static inline bool S9TryCreateCurveNear(const double alpha, const double beta,
     const double maximumError, const S9Curve &nearby, S9Curve &curve,
     CurveArray<CubicCurve> &curves) noexcept
 {
-    ASSERT(isfinite(alpha));
-    ASSERT(isfinite(beta));
+    ASSERT(NumberIsFinite(alpha));
+    ASSERT(NumberIsFinite(beta));
     ASSERT(maximumError > 0.0);
     ASSERT(nearby.Length > 0.0);
 
@@ -1168,10 +1168,10 @@ static void S9ApplyEndControls(const S9SplineEndControls &controls,
         const FloatPoint handle = controls.StartControl - knots[0];
         const double distance = handle.Length();
 
-        ASSERT(isfinite(distance));
+        ASSERT(NumberIsFinite(distance));
         ASSERT(distance > DBL_EPSILON);
 
-        if (isfinite(distance) and distance > DBL_EPSILON) {
+        if (NumberIsFinite(distance) and distance > DBL_EPSILON) {
             const double segmentAngle = system.SegmentAngles[0];
             const double handleAngle = S9VectorAngle(handle);
             const double alpha = S9NormalizeAngle(handleAngle - segmentAngle);
@@ -1186,10 +1186,10 @@ static void S9ApplyEndControls(const S9SplineEndControls &controls,
         const FloatPoint handle = knots[last] - controls.EndControl;
         const double distance = handle.Length();
 
-        ASSERT(isfinite(distance));
+        ASSERT(NumberIsFinite(distance));
         ASSERT(distance > DBL_EPSILON);
 
-        if (isfinite(distance) and distance > DBL_EPSILON) {
+        if (NumberIsFinite(distance) and distance > DBL_EPSILON) {
             const double segmentAngle = system.SegmentAngles[lastSegment];
             const double handleAngle = S9VectorAngle(handle);
             const double beta = S9NormalizeAngle(segmentAngle - handleAngle);
@@ -1713,7 +1713,7 @@ static double S9SweepKnotNewtonSteps(const S9KnotSystem &system,
         const double trialDelta = trialAfterStart - trialBeforeEnd;
         const double slope = (trialDelta - delta) / difference;
 
-        if (slope == 0.0 or !isfinite(slope)) {
+        if (slope == 0.0 or !NumberIsFinite(slope)) {
             return -1.0;
         }
 
@@ -1945,7 +1945,7 @@ static bool S9SolveKnotSystemCoupled(const S9KnotSystem &system) noexcept
             const U32 knot = S9KnotOfUnknown(system, unknown);
             const double value = step[unknown];
 
-            if (!isfinite(value)) {
+            if (!NumberIsFinite(value)) {
                 stepIsFinite = false;
                 break;
             }

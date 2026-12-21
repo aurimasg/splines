@@ -385,7 +385,7 @@ static constexpr const double S9GreatestNearAngleChange = 0.5;
 
 static double S9ReduceAngle(const double angle) noexcept
 {
-    ASSERT(isfinite(angle));
+    ASSERT(NumberIsFinite(angle));
 
     static constexpr double fullTurn = 2.0 * Pi;
 
@@ -396,8 +396,8 @@ static double S9ReduceAngle(const double angle) noexcept
 static double S9Heading(const double forwardAngle,
     const double weight) noexcept
 {
-    ASSERT(isfinite(forwardAngle));
-    ASSERT(isfinite(weight));
+    ASSERT(NumberIsFinite(forwardAngle));
+    ASSERT(NumberIsFinite(weight));
 
     double heading = forwardAngle;
 
@@ -411,14 +411,14 @@ static double S9Heading(const double forwardAngle,
 
 static double S9WeightLambda(const double weight) noexcept
 {
-    ASSERT(isfinite(weight));
+    ASSERT(NumberIsFinite(weight));
 
     const double magnitude = Abs(weight);
     const double limited = Clamp(magnitude, S9SmallestWeight, 1.0);
     const double lambda = (1.0 - limited) / limited;
 
     ASSERT(lambda >= 0.0);
-    ASSERT(isfinite(lambda));
+    ASSERT(NumberIsFinite(lambda));
 
     return lambda;
 }
@@ -431,14 +431,14 @@ static double S9WeightLambda(const double weight) noexcept
 static void S9PrepareShape(const S9CurveParameters &parameters,
     S9Curve &shape) noexcept
 {
-    ASSERT(isfinite(parameters.Alpha));
-    ASSERT(isfinite(parameters.Beta));
+    ASSERT(NumberIsFinite(parameters.Alpha));
+    ASSERT(NumberIsFinite(parameters.Beta));
     ASSERT(parameters.StartWeight >= -1.0);
     ASSERT(parameters.StartWeight <= 1.0);
     ASSERT(parameters.EndWeight >= -1.0);
     ASSERT(parameters.EndWeight <= 1.0);
-    ASSERT(isfinite(parameters.StartEta));
-    ASSERT(isfinite(parameters.EndEta));
+    ASSERT(NumberIsFinite(parameters.StartEta));
+    ASSERT(NumberIsFinite(parameters.EndEta));
     ASSERT(parameters.StartEta >= 0.0);
     ASSERT(parameters.EndEta >= 0.0);
 
@@ -464,8 +464,8 @@ static inline constexpr double S9RawTurn(const S9Curve &shape) noexcept
 static void S9SetLines(const double share,
     S9Curve &shape) noexcept
 {
-    ASSERT(isfinite(share));
-    ASSERT(isfinite(shape.Turn));
+    ASSERT(NumberIsFinite(share));
+    ASSERT(NumberIsFinite(shape.Turn));
     ASSERT(shape.StartLambda >= 0.0);
     ASSERT(shape.EndLambda >= 0.0);
 
@@ -696,7 +696,7 @@ static S9EndPoint S9MeasureEndPoint(
     const S9Grid &grid, S9Curve &shape,
     const double share) noexcept
 {
-    ASSERT(isfinite(share));
+    ASSERT(NumberIsFinite(share));
     ASSERT(grid.Count > 0U);
 
     S9SetLines(share, shape);
@@ -739,7 +739,7 @@ static S9EndPoint S9MeasureEndPoint(
 static double S9MeasureTurning(const S9Grid &grid,
     S9Curve &shape, const double share) noexcept
 {
-    ASSERT(isfinite(share));
+    ASSERT(NumberIsFinite(share));
     ASSERT(grid.Count > 0U);
     ASSERT(grid.HasRates);
 
@@ -777,7 +777,7 @@ static void S9CompleteShape(const FloatPoint endPoint,
     shape.Length = 1.0 / distance;
 
     ASSERT(shape.Length > 0.0);
-    ASSERT(isfinite(shape.Length));
+    ASSERT(NumberIsFinite(shape.Length));
 }
 
 
@@ -802,7 +802,7 @@ static inline constexpr bool S9PartsBracketRoot(const double first,
  */
 static bool S9EndPointIsRoot(const FloatPoint endPoint) noexcept
 {
-    const bool isOnChordLine = isfinite(endPoint.Y) and
+    const bool isOnChordLine = NumberIsFinite(endPoint.Y) and
         Abs(endPoint.Y) <= S9RootTolerance;
 
     return isOnChordLine and endPoint.X > 0.0;
@@ -827,7 +827,7 @@ static void S9OfferRoot(const S9Grid &fine,
     S9RootChoice &choice) noexcept
 {
     ASSERT(fine.Count > 0U);
-    ASSERT(isfinite(share));
+    ASSERT(NumberIsFinite(share));
 
     if (!(endPoint.X > 0.0)) {
         return;
@@ -851,8 +851,8 @@ static bool S9TryRefineRoot(const S9Grid &grid,
     FloatPoint &endPoint) noexcept
 {
     ASSERT(grid.Count > 0U);
-    ASSERT(isfinite(low));
-    ASSERT(isfinite(high));
+    ASSERT(NumberIsFinite(low));
+    ASSERT(NumberIsFinite(high));
     ASSERT(S9PartsBracketRoot(lowPart, highPart));
 
     if (Abs(lowPart) <= S9RootTolerance) {
@@ -899,7 +899,7 @@ static bool S9TryRefineRoot(const S9Grid &grid,
             shape, guess);
         const double value = measured.Point.Y;
 
-        if (!isfinite(value)) {
+        if (!NumberIsFinite(value)) {
             break;
         }
 
@@ -924,7 +924,7 @@ static bool S9TryRefineRoot(const S9Grid &grid,
         const double slope = measured.Slope.Y;
         double next = lowShare + 0.5 * (highShare - lowShare);
 
-        if (slope != 0.0 and isfinite(slope)) {
+        if (slope != 0.0 and NumberIsFinite(slope)) {
             const double newton = guess - value / slope;
 
             if (newton > lowShare and newton < highShare) {
@@ -945,10 +945,11 @@ static void S9RefineBracket(const S9Grid &fine,
     S9RootChoice &choice) noexcept
 {
     ASSERT(fine.Count > 0U);
-    ASSERT(isfinite(low));
-    ASSERT(isfinite(high));
+    ASSERT(NumberIsFinite(low));
+    ASSERT(NumberIsFinite(high));
 
-    const bool isFinite = isfinite(lowPoint.Y) and isfinite(highPoint.Y);
+    const bool isFinite = NumberIsFinite(lowPoint.Y) and
+        NumberIsFinite(highPoint.Y);
 
     if (!isFinite) {
         return;
@@ -976,7 +977,7 @@ static void S9ExamineBracket(const S9Grid &fine,
     const double step, S9RootChoice &choice) noexcept
 {
     ASSERT(fine.Count > 0U);
-    ASSERT(isfinite(low));
+    ASSERT(NumberIsFinite(low));
     ASSERT(high > low);
     ASSERT(step > 0.0);
 
@@ -999,8 +1000,8 @@ static void S9ExamineBracket(const S9Grid &fine,
         return;
     }
 
-    const bool isFinite = isfinite(fineLow.Point.Y) and
-        isfinite(fineHigh.Point.Y);
+    const bool isFinite = NumberIsFinite(fineLow.Point.Y) and
+        NumberIsFinite(fineHigh.Point.Y);
 
     if (!isFinite) {
         return;
@@ -1021,7 +1022,7 @@ static void S9ExamineBracket(const S9Grid &fine,
     const double lowerLow = low - step;
     const S9EndPoint fineLowerLow = S9MeasureEndPoint(fine,
         shape, lowerLow);
-    const bool lowerBrackets = isfinite(fineLowerLow.Point.Y) and
+    const bool lowerBrackets = NumberIsFinite(fineLowerLow.Point.Y) and
         S9PartsBracketRoot(fineLowerLow.Point.Y, fineHigh.Point.Y);
 
     if (lowerBrackets) {
@@ -1046,8 +1047,8 @@ static void S9SampleShareScan(const S9Grid &grid,
 {
     ASSERT(grid.Count > 0U);
     ASSERT(grid.Count <= S9GreatestCoarseNodeCount);
-    ASSERT(isfinite(shape.StartAngle));
-    ASSERT(isfinite(shape.Turn));
+    ASSERT(NumberIsFinite(shape.StartAngle));
+    ASSERT(NumberIsFinite(shape.Turn));
 
     const double startBasisTurn = shape.StartBasisTurn();
     const double endBasisTurn = shape.EndBasisTurn();
@@ -1139,8 +1140,8 @@ static void S9SampleShareScan(const S9Grid &grid,
         const double absoluteHorizontal = Abs(horizontal);
         const double absoluteVertical = Abs(vertical);
 
-        if (!isfinite(signAllowance) or !isfinite(horizontal) or
-            !isfinite(vertical) or absoluteHorizontal <= signAllowance or
+        if (!NumberIsFinite(signAllowance) or !NumberIsFinite(horizontal) or
+            !NumberIsFinite(vertical) or absoluteHorizontal <= signAllowance or
             absoluteVertical <= signAllowance) {
             const S9EndPoint direct = S9MeasureEndPoint(grid,
                 shape, share);
@@ -1159,7 +1160,7 @@ static void S9ScanShare(const S9Grid &coarse,
 {
     ASSERT(coarse.Count > 0U);
     ASSERT(fine.Count > 0U);
-    ASSERT(isfinite(shape.Turn));
+    ASSERT(NumberIsFinite(shape.Turn));
 
     const double center = 0.5 * shape.Turn;
     const double step = 2.0 * S9ScanReach /
@@ -1174,7 +1175,8 @@ static void S9ScanShare(const S9Grid &coarse,
     for (U32 sample = 1U; sample < S9ScanSampleCount; sample++) {
         const double share = center - S9ScanReach + step * double(sample);
         const FloatPoint current = points[sample];
-        const bool isFinite = isfinite(previous.Y) and isfinite(current.Y);
+        const bool isFinite = NumberIsFinite(previous.Y) and
+            NumberIsFinite(current.Y);
         const bool brackets = isFinite and
             S9PartsBracketRoot(previous.Y, current.Y);
 
@@ -1185,8 +1187,9 @@ static void S9ScanShare(const S9Grid &coarse,
                 coarse, shape, previousShare);
             const S9EndPoint directCurrent = S9MeasureEndPoint(
                 coarse, shape, share);
-            const bool directIsFinite = isfinite(directPrevious.Point.Y) and
-                isfinite(directCurrent.Point.Y);
+            const bool directIsFinite =
+                NumberIsFinite(directPrevious.Point.Y) and
+                NumberIsFinite(directCurrent.Point.Y);
             const bool facesForward = directPrevious.Point.X > 0.0 or
                 directCurrent.Point.X > 0.0;
             const bool directBrackets = directIsFinite and
@@ -1217,7 +1220,7 @@ static bool S9TryPredictedRoot(const S9Grid &fine,
     S9Curve &shape, double &share, FloatPoint &endPoint) noexcept
 {
     ASSERT(fine.Count > 0U);
-    ASSERT(isfinite(shape.Turn));
+    ASSERT(NumberIsFinite(shape.Turn));
 
     const double startBasisTurn = shape.StartBasisTurn();
     const double endBasisTurn = shape.EndBasisTurn();
@@ -1237,7 +1240,7 @@ static bool S9TryPredictedRoot(const S9Grid &fine,
             rate;
     }
 
-    if (!isfinite(predicted)) {
+    if (!NumberIsFinite(predicted)) {
         return false;
     }
 
@@ -1248,7 +1251,7 @@ static bool S9TryPredictedRoot(const S9Grid &fine,
             current);
         const double value = measured.Point.Y;
 
-        if (!isfinite(value)) {
+        if (!NumberIsFinite(value)) {
             return false;
         }
 
@@ -1271,14 +1274,14 @@ static bool S9TryPredictedRoot(const S9Grid &fine,
 
         const double slope = measured.Slope.Y;
 
-        if (slope == 0.0 or !isfinite(slope)) {
+        if (slope == 0.0 or !NumberIsFinite(slope)) {
             return false;
         }
 
         const double next = current - value / slope;
         const double travel = Abs(next - predicted);
 
-        if (!isfinite(next) or travel > S9PredictedReach) {
+        if (!NumberIsFinite(next) or travel > S9PredictedReach) {
             return false;
         }
 
@@ -1292,8 +1295,8 @@ static bool S9TryPredictedRoot(const S9Grid &fine,
 bool S9Curve::TrySolveWithWeights(
     const S9CurveParameters &parameters) noexcept
 {
-    ASSERT(isfinite(parameters.Alpha));
-    ASSERT(isfinite(parameters.Beta));
+    ASSERT(NumberIsFinite(parameters.Alpha));
+    ASSERT(NumberIsFinite(parameters.Beta));
     ASSERT(parameters.StartWeight >= -1.0);
     ASSERT(parameters.StartWeight <= 1.0);
     ASSERT(parameters.EndWeight >= -1.0);
@@ -1377,8 +1380,8 @@ bool S9Curve::TrySolveWithWeights(
 bool S9Curve::TrySolveWithWeightsNear(const S9CurveParameters &parameters,
     const S9Curve &nearby) noexcept
 {
-    ASSERT(isfinite(parameters.Alpha));
-    ASSERT(isfinite(parameters.Beta));
+    ASSERT(NumberIsFinite(parameters.Alpha));
+    ASSERT(NumberIsFinite(parameters.Beta));
     ASSERT(parameters.StartWeight >= -1.0);
     ASSERT(parameters.StartWeight <= 1.0);
     ASSERT(parameters.EndWeight >= -1.0);
@@ -1411,7 +1414,7 @@ bool S9Curve::TrySolveWithWeightsNear(const S9CurveParameters &parameters,
     const double nearbyShare = S9StartShare(nearby);
     bool isSolved = false;
 
-    if (anglesAreNear and isfinite(nearbyShare)) {
+    if (anglesAreNear and NumberIsFinite(nearbyShare)) {
         S9Grid fine;
 
         S9BuildGrid(candidate, S9BasePanelCount, 16U, false, fine);
@@ -1424,7 +1427,7 @@ bool S9Curve::TrySolveWithWeightsNear(const S9CurveParameters &parameters,
                 candidate, share);
             const double value = measured.Point.Y;
 
-            if (!isfinite(value)) {
+            if (!NumberIsFinite(value)) {
                 break;
             }
 
@@ -1443,14 +1446,14 @@ bool S9Curve::TrySolveWithWeightsNear(const S9CurveParameters &parameters,
 
             const double slope = measured.Slope.Y;
 
-            if (slope == 0.0 or !isfinite(slope)) {
+            if (slope == 0.0 or !NumberIsFinite(slope)) {
                 break;
             }
 
             const double next = share - value / slope;
             const double distance = Abs(next - nearbyShare);
 
-            if (!isfinite(next) or distance > S9NearReach) {
+            if (!NumberIsFinite(next) or distance > S9NearReach) {
                 break;
             }
 
@@ -1750,7 +1753,7 @@ static void S9FitRange(S9Approximation &approximation, const double begin,
         ratio = Max(ratio, 2.0);
     }
 
-    if (!isfinite(ratio)) {
+    if (!NumberIsFinite(ratio)) {
         ratio = 4.0;
     }
 
