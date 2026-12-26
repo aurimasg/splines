@@ -158,14 +158,12 @@ static FloatPoint RotatePositiveXAxisUnitVector(const double radians)
 
 
 /**
- * Rotates a given point around coordinate system origin.
+ * Rotates a given point around coordinate system origin using precomputed
+ * sine and cosine of the rotation angle.
  */
-static FloatPoint RotatePointAroundOrigin(const FloatPoint v,
-    const double radians)
+static inline FloatPoint RotatePointWithSinCos(const FloatPoint v,
+    const double s, const double c) noexcept
 {
-    const double s = Sin(radians);
-    const double c = Cos(radians);
-
     const double x = v.X * c + v.Y * s;
     const double y = -v.X * s + v.Y * c;
 
@@ -194,12 +192,13 @@ private:
 
 
 /**
- * Calculates arm length at one end of unit cubic. The result is the distance
- * from that end to its control point as a fraction of the chord.
+ * Calculates arm length at one end of unit cubic from its own angle and the
+ * precomputed turn term of the opposite angle.
  */
-static double CubicArmLength(const double a, const double b)
+static inline double CubicArmLengthFromTurn(const double a,
+    const double turn) noexcept
 {
-    const double x = a - 0.3 * sin(2.0 * b - 0.4 * sin(2.0 * b));
+    const double x = a - turn;
 
     // The arm length is (5 / 12) (cos(x) - 0.2 cos(3x)).
     //
@@ -208,6 +207,19 @@ static double CubicArmLength(const double a, const double b)
     const double c = cos(x);
 
     return c * (2.0 - c * c) / 3.0;
+}
+
+
+/**
+ * Calculates arm length at one end of unit cubic. The result is the distance
+ * from that end to its control point as a fraction of the chord.
+ */
+static double CubicArmLength(const double a, const double b)
+{
+    const double b2 = 2.0 * b;
+    const double turn = 0.3 * sin(b2 - 0.4 * sin(b2));
+
+    return CubicArmLengthFromTurn(a, turn);
 }
 
 
@@ -434,17 +446,15 @@ static double CalculateRotationLimitAxis(const double beta)
 }
 
 
-static AngleRange CalculateRotationRangeForSegmentPair(
-    const double prevKnotAngle, const double nextKnotAngle,
-    const double prevSegmentAngle, const double nextSegmentAngle)
+static inline AngleRange CalculateRotationRangeFromTurns(
+    const double turnAlpha0, const double turnBeta1,
+    const double prevSegmentAngle, const double nextSegmentAngle) noexcept
 {
     // Rotation limit axis for beta angle of the previous segment.
-    const double betaLimit = BetaToAbsolute(CalculateRotationLimitAxis(
-        AbsoluteToAlpha(prevKnotAngle, prevSegmentAngle)), prevSegmentAngle);
+    const double betaLimit = BetaToAbsolute(turnAlpha0, prevSegmentAngle);
 
     // Rotation limit axis for alpha angle of the next segment.
-    const double alphaLimit = AlphaToAbsolute(CalculateRotationLimitAxis(
-        AbsoluteToBeta(nextKnotAngle, nextSegmentAngle)), nextSegmentAngle);
+    const double alphaLimit = AlphaToAbsolute(turnBeta1, nextSegmentAngle);
 
     const double axis = (betaLimit + alphaLimit) / 2.0;
     const double range = (M_PI - Abs(NormalizeAngle(betaLimit - alphaLimit))) / 2.0;
@@ -453,56 +463,96 @@ static AngleRange CalculateRotationRangeForSegmentPair(
 }
 
 
-/**
- * Calculates curvature delta at the shared point of two neighbouring
- * segments, scaled by denominators of both curvatures. Curvature at the start
- * of the next segment is a quotient n1 / d1 and the curvature at the end of
- * the previous segment is n0 / d0, see CalculateSegmentCurvatures. Result is
- * n1 d0 - n0 d1. Inside the rotation range of the center knot both d0 and d1
- * are positive, so result has the sign and the root of curvature delta, but
- * it has no poles at the ends of the range. This keeps the of the root finder
- * effective.
- *
- * @param x Absolute angle in radians at the previous knot.
- *
- * @param y Absolute angle in radians at the center knot. This is the knot for
- * which the curvature delta is calculated.
- *
- * @param z Absolute angle in radians at the next knot.
- *
- * @param a0 Absolute angle in radians of the previous segment, from -PI to PI.
- *
- * @param a1 Absolute angle in radians of the next segment, from -PI to PI.
- *
- * @param h0 Previous segment length. It must be greater than zero.
- *
- * @param h1 Next segment length. It must be greater than zero.
- */
-static double CalculateScaledCurvatureDelta(const double x,
-    const double y, const double z, const double a0,
-    const double a1, const double h0, const double h1) noexcept
+static AngleRange CalculateRotationRangeForSegmentPair(
+    const double prevKnotAngle, const double nextKnotAngle,
+    const double prevSegmentAngle, const double nextSegmentAngle)
 {
-    ASSERT(h0 > 0.0);
-    ASSERT(h1 > 0.0);
+    const double turnAlpha0 = CalculateRotationLimitAxis(
+        AbsoluteToAlpha(prevKnotAngle, prevSegmentAngle));
+    const double turnBeta1 = CalculateRotationLimitAxis(
+        AbsoluteToBeta(nextKnotAngle, nextSegmentAngle));
 
-    // Alpha/beta angles for both segments.
-    const double alpha0 = AbsoluteToAlpha(x, a0);
-    const double beta0 = AbsoluteToBeta(y, a0);
-    const double alpha1 = AbsoluteToAlpha(y, a1);
-    const double beta1 = AbsoluteToBeta(z, a1);
+    return CalculateRotationRangeFromTurns(turnAlpha0, turnBeta1,
+        prevSegmentAngle, nextSegmentAngle);
+}
+
+
+/**
+ * Loop-invariant constants for SolveKnotAngle. Only the center knot angle y
+ * changes across ITP iterations; precomputing the neighbour angles, turn
+ * terms, and angle-addition coefficients cuts per-evaluation trig calls from
+ * 16 down to 5.
+ */
+struct KnotSolveContext final {
+    double Alpha0;
+    double Beta1;
+    double PrevSegmentAngle;
+    double NextSegmentAngle;
+    double PrevSegmentLength;
+    double NextSegmentLength;
+
+    double SinA0;
+    double CosA0;
+    double SinA1;
+    double CosA1;
+    double SinSum0;
+    double CosSum0;
+    double SinSum1;
+    double CosSum1;
+    double SinLim0;
+    double CosLim0;
+    double SinLim1;
+    double CosLim1;
+};
+
+
+/**
+ * Evaluates scaled curvature delta at the center knot angle y using the
+ * precomputed loop-invariant context from SolveKnotAngle.
+ */
+static inline double CalculateScaledCurvatureDeltaPrecomputed(
+    const KnotSolveContext &ctx, const double y) noexcept
+{
+    const double sy = sin(y);
+    const double cy = cos(y);
+
+    const double beta0 = AbsoluteToBeta(y, ctx.PrevSegmentAngle);
+    const double alpha1 = AbsoluteToAlpha(y, ctx.NextSegmentAngle);
+
+    // sin/cos of beta0 = a0 - y and alpha1 = y - a1.
+    const double sinBeta0 = ctx.SinA0 * cy - ctx.CosA0 * sy;
+    const double cosBeta0 = ctx.CosA0 * cy + ctx.SinA0 * sy;
+    const double sinAlpha1 = sy * ctx.CosA1 - cy * ctx.SinA1;
+    const double cosAlpha1 = cy * ctx.CosA1 + sy * ctx.SinA1;
+
+    // Double-angle sines for the opposite-end turn terms.
+    const double sin2Beta0 = 2.0 * sinBeta0 * cosBeta0;
+    const double sin2Alpha1 = 2.0 * sinAlpha1 * cosAlpha1;
+    const double turnBeta0 = 0.3 * sin(2.0 * beta0 - 0.4 * sin2Beta0);
+    const double turnAlpha1 = 0.3 * sin(2.0 * alpha1 - 0.4 * sin2Alpha1);
 
     // Arm lengths.
-    const double alphaArm0 = CubicArmLength(alpha0, beta0);
-    const double betaArm0 = CubicArmLength(beta0, alpha0);
-    const double alphaArm1 = CubicArmLength(alpha1, beta1);
-    const double betaArm1 = CubicArmLength(beta1, alpha1);
+    const double alphaArm0 = CubicArmLengthFromTurn(ctx.Alpha0, turnBeta0);
+    const double cosBetaArm0 = ctx.CosLim0 * cy + ctx.SinLim0 * sy;
+    const double betaArm0 =
+        cosBetaArm0 * (2.0 - cosBetaArm0 * cosBetaArm0) / 3.0;
+    const double cosAlphaArm1 = cy * ctx.CosLim1 + sy * ctx.SinLim1;
+    const double alphaArm1 =
+        cosAlphaArm1 * (2.0 - cosAlphaArm1 * cosAlphaArm1) / 3.0;
+    const double betaArm1 = CubicArmLengthFromTurn(ctx.Beta1, turnAlpha1);
+
+    const double sinAlpha0PlusBeta0 = ctx.SinSum0 * cy - ctx.CosSum0 * sy;
+    const double sinAlpha1PlusBeta1 = sy * ctx.CosSum1 + cy * ctx.SinSum1;
+
+    const double h0 = ctx.PrevSegmentLength;
+    const double h1 = ctx.NextSegmentLength;
 
     const double numerator1 =
-        (betaArm1 * h1) * sin(alpha1 + beta1) - h1 * sin(alpha1);
+        (betaArm1 * h1) * sinAlpha1PlusBeta1 - h1 * sinAlpha1;
     const double denominator1 = Square(alphaArm1 * h1);
 
     const double numerator0 =
-        (alphaArm0 * h0) * sin(alpha0 + beta0) - h0 * sin(beta0);
+        (alphaArm0 * h0) * sinAlpha0PlusBeta0 - h0 * sinBeta0;
     const double denominator0 = Square(betaArm0 * h0);
 
     return numerator1 * denominator0 - numerator0 * denominator1;
@@ -578,20 +628,47 @@ static double SolveKnotAngle(const double prevKnotAngle,
     ASSERT(prevSegmentLength > 0.0);
     ASSERT(nextSegmentLength > 0.0);
 
+    const double alpha0 = AbsoluteToAlpha(prevKnotAngle, prevSegmentAngle);
+    const double beta1 = AbsoluteToBeta(nextKnotAngle, nextSegmentAngle);
+    const double turnAlpha0 = CalculateRotationLimitAxis(alpha0);
+    const double turnBeta1 = CalculateRotationLimitAxis(beta1);
+
     const AngleRange absoluteRotationRange =
-        CalculateRotationRangeForSegmentPair(prevKnotAngle,
-            nextKnotAngle, prevSegmentAngle, nextSegmentAngle);
+        CalculateRotationRangeFromTurns(turnAlpha0, turnBeta1,
+            prevSegmentAngle, nextSegmentAngle);
+
+    const double sum0 = alpha0 + prevSegmentAngle;
+    const double sum1 = beta1 - nextSegmentAngle;
+    const double lim0 = prevSegmentAngle - turnAlpha0;
+    const double lim1 = nextSegmentAngle + turnBeta1;
+
+    const KnotSolveContext ctx = {
+        alpha0,
+        beta1,
+        prevSegmentAngle,
+        nextSegmentAngle,
+        prevSegmentLength,
+        nextSegmentLength,
+        sin(prevSegmentAngle),
+        cos(prevSegmentAngle),
+        sin(nextSegmentAngle),
+        cos(nextSegmentAngle),
+        sin(sum0),
+        cos(sum0),
+        sin(sum1),
+        cos(sum1),
+        sin(lim0),
+        cos(lim0),
+        sin(lim1),
+        cos(lim1),
+    };
 
     double min = absoluteRotationRange.MinAngle;
     double max = absoluteRotationRange.MaxAngle;
 
-    double minValue = CalculateScaledCurvatureDelta(prevKnotAngle, min,
-        nextKnotAngle, prevSegmentAngle, nextSegmentAngle,
-        prevSegmentLength, nextSegmentLength);
+    double minValue = CalculateScaledCurvatureDeltaPrecomputed(ctx, min);
 
-    double maxValue = CalculateScaledCurvatureDelta(prevKnotAngle, max,
-        nextKnotAngle, prevSegmentAngle, nextSegmentAngle,
-        prevSegmentLength, nextSegmentLength);
+    double maxValue = CalculateScaledCurvatureDeltaPrecomputed(ctx, max);
 
     ASSERT(NumberIsFinite(minValue));
     ASSERT(NumberIsFinite(maxValue));
@@ -626,6 +703,7 @@ static double SolveKnotAngle(const double prevKnotAngle,
         ldexp(range, -static_cast<int>(ItpHalvingCount + 1U));
     const double truncation = ItpTruncationWeight / range;
     const U32 maximumStepCount = ItpHalvingCount + 1U;
+    double stepWindow = ldexp(epsilon, static_cast<int>(maximumStepCount));
 
     for (U32 step = 0; step < maximumStepCount; step++) {
         const double width = max - min;
@@ -665,9 +743,8 @@ static double SolveKnotAngle(const double prevKnotAngle,
         //
         // Keep the probe inside a window around the middle whose radius
         // halves with each step.
-        const int remaining = static_cast<int>(maximumStepCount - step);
-
-        double radius = ldexp(epsilon, remaining) - 0.5 * width;
+        double radius = stepWindow - 0.5 * width;
+        stepWindow *= 0.5;
 
         if (radius < 0.0) {
             radius = 0.0;
@@ -679,9 +756,8 @@ static double SolveKnotAngle(const double prevKnotAngle,
             probe = truncated;
         }
 
-        const double value = sign * CalculateScaledCurvatureDelta(
-            prevKnotAngle, probe, nextKnotAngle, prevSegmentAngle,
-            nextSegmentAngle, prevSegmentLength, nextSegmentLength);
+        const double value = sign * CalculateScaledCurvatureDeltaPrecomputed(
+            ctx, probe);
 
         if (value > 0.0) {
             max = probe;
@@ -751,9 +827,21 @@ void SolveCubicG2Acyclic(const U32 count, const FloatPoint * const knots,
     }
 
     const U32 segmentCount = count - 1;
+    static constexpr U32 StackKnotCapacity = 64U;
+    double stackScalars[StackKnotCapacity * 8U];
+    double *const heapScalars = (count > StackKnotCapacity)
+        ? AllocElements<double>(Size_t(count) * 8U)
+        : nullptr;
+    double *const scalarPool = heapScalars ? heapScalars : stackScalars;
 
-    double *segmentLengths = AllocElements<double>(segmentCount);
-    double *segmentAngles = AllocElements<double>(segmentCount);
+    double *const segmentLengths = scalarPool;
+    double *const segmentAngles = segmentLengths + count;
+    double *const knotAngles = segmentAngles + count;
+    double *const a = knotAngles + count;
+    double *const b = a + count;
+    double *const c = b + count;
+    double *const x = c + count;
+    double *const savedKnotAngles = x + count;
 
     for (U32 i = 0; i < segmentCount; i++) {
         const FloatPoint current = knots[i];
@@ -767,21 +855,11 @@ void SolveCubicG2Acyclic(const U32 count, const FloatPoint * const knots,
 
     const U32 n = count - 1;
 
-    double *knotAngles = AllocElements<double>(count);
-
     for (U32 i = 1; i < n; i++) {
-        const int prevIndex = i - 1;
-        const int nextIndex = i + 1;
-
-        const FloatPoint current = knots[i];
-
-        const FloatPoint prevToCurrent = current - knots[prevIndex];
-        const FloatPoint currentToNext = knots[nextIndex] - current;
-
-        const double a0 = VectorAngle(prevToCurrent);
-        const double a1 = VectorAngle(currentToNext);
-        const double l0 = prevToCurrent.Length();
-        const double l1 = currentToNext.Length();
+        const double a0 = segmentAngles[i - 1];
+        const double a1 = segmentAngles[i];
+        const double l0 = segmentLengths[i - 1];
+        const double l1 = segmentLengths[i];
         const double combinedLengths = l0 + l1;
 
         ASSERT(combinedLengths > DBL_EPSILON);
@@ -822,18 +900,15 @@ void SolveCubicG2Acyclic(const U32 count, const FloatPoint * const knots,
     // them and run to the Newton tolerance.
     const U32 interiorCount = count - 2U;
 
-    double *a = AllocElements<double>(count);
-    double *b = AllocElements<double>(count);
-    double *c = AllocElements<double>(count);
-    double *x = AllocElements<double>(count);
-
     // Curvatures of all segments with their partial derivatives.
-    SegmentCurvatures *segments =
-        AllocElements<SegmentCurvatures>(segmentCount);
-
-    // TKnot angles saved before a Newton phase, to restore them when the
-    // phase fails.
-    double *savedKnotAngles = AllocElements<double>(count);
+    alignas(SegmentCurvatures) unsigned char
+        stackSegments[StackKnotCapacity * sizeof(SegmentCurvatures)];
+    SegmentCurvatures *const heapSegments = (segmentCount > StackKnotCapacity)
+        ? AllocElements<SegmentCurvatures>(segmentCount)
+        : nullptr;
+    SegmentCurvatures *const segments = heapSegments
+        ? heapSegments
+        : reinterpret_cast<SegmentCurvatures *>(stackSegments);
 
     double tolerance = MaximumITPError;
 
@@ -1044,22 +1119,22 @@ void SolveCubicG2Acyclic(const U32 count, const FloatPoint * const knots,
         const FloatPoint c1u(curve.P1.X * segmentLength,
             curve.P1.Y * segmentLength);
 
-        const FloatPoint rotatedFirstControl = RotatePointAroundOrigin(c0u,
-            segmentAngle);
-        const FloatPoint rotatedSecondControl = RotatePointAroundOrigin(c1u,
-            segmentAngle);
+        const double segSin = Sin(segmentAngle);
+        const double segCos = Cos(segmentAngle);
+
+        const FloatPoint rotatedFirstControl = RotatePointWithSinCos(c0u,
+            segSin, segCos);
+        const FloatPoint rotatedSecondControl = RotatePointWithSinCos(c1u,
+            segSin, segCos);
         curves.CurveTo(p0 + rotatedFirstControl, p0 + rotatedSecondControl, p1);
     }
 
-    Dealloc(savedKnotAngles);
-    Dealloc(segments);
-    Dealloc(x);
-    Dealloc(c);
-    Dealloc(b);
-    Dealloc(a);
-    Dealloc(knotAngles);
-    Dealloc(segmentAngles);
-    Dealloc(segmentLengths);
+    if (heapSegments) {
+        Dealloc(heapSegments);
+    }
+    if (heapScalars) {
+        Dealloc(heapScalars);
+    }
 }
 
 
@@ -1078,8 +1153,21 @@ void SolveCubicG2Cyclic(const U32 count, const FloatPoint * const knots,
     const U32 finalKnotIndex = count - 1;
     const U32 finalSegmentIndex = count - 1;
 
-    double *segmentLengths = AllocElements<double>(count);
-    double *segmentAngles = AllocElements<double>(count);
+    static constexpr U32 StackKnotCapacity = 64U;
+    double stackScalars[StackKnotCapacity * 8U];
+    double *const heapScalars = (count > StackKnotCapacity)
+        ? AllocElements<double>(Size_t(count) * 8U)
+        : nullptr;
+    double *const scalarPool = heapScalars ? heapScalars : stackScalars;
+
+    double *const segmentLengths = scalarPool;
+    double *const segmentAngles = segmentLengths + count;
+    double *const knotAngles = segmentAngles + count;
+    double *const a = knotAngles + count;
+    double *const b = a + count;
+    double *const c = b + count;
+    double *const x = c + count;
+    double *const savedKnotAngles = x + count;
 
     // Calculate segment properties for all segments except the last one.
     for (U32 i = 0; i < count - 1; i++) {
@@ -1102,23 +1190,12 @@ void SolveCubicG2Cyclic(const U32 count, const FloatPoint * const knots,
 
     segmentAngles[finalSegmentIndex] = VectorAngle(d);
 
-    // Calculate knot properties.
-    double *knotAngles = AllocElements<double>(count);
-
     // For all knots except the first one and the last one.
     for (U32 i = 1; i < count - 1; i++) {
-        const int prevIndex = i - 1;
-        const int nextIndex = i + 1;
-
-        const FloatPoint current = knots[i];
-
-        const FloatPoint prevToCurrent = current - knots[prevIndex];
-        const FloatPoint currentToNext = knots[nextIndex] - current;
-
-        const double a0 = VectorAngle(prevToCurrent);
-        const double a1 = VectorAngle(currentToNext);
-        const double l0 = prevToCurrent.Length();
-        const double l1 = currentToNext.Length();
+        const double a0 = segmentAngles[i - 1];
+        const double a1 = segmentAngles[i];
+        const double l0 = segmentLengths[i - 1];
+        const double l1 = segmentLengths[i];
         const double combinedLengths = l0 + l1;
 
         ASSERT(combinedLengths > DBL_EPSILON);
@@ -1157,14 +1234,14 @@ void SolveCubicG2Cyclic(const U32 count, const FloatPoint * const knots,
             segmentAngles[finalSegmentIndex]);
     }
 
-    double *a = AllocElements<double>(count);
-    double *b = AllocElements<double>(count);
-    double *c = AllocElements<double>(count);
-    double *x = AllocElements<double>(count);
-
-    SegmentCurvatures *segments = AllocElements<SegmentCurvatures>(count);
-
-    double *savedKnotAngles = AllocElements<double>(count);
+    alignas(SegmentCurvatures) unsigned char
+        stackSegments[StackKnotCapacity * sizeof(SegmentCurvatures)];
+    SegmentCurvatures *const heapSegments = (count > StackKnotCapacity)
+        ? AllocElements<SegmentCurvatures>(count)
+        : nullptr;
+    SegmentCurvatures *const segments = heapSegments
+        ? heapSegments
+        : reinterpret_cast<SegmentCurvatures *>(stackSegments);
 
     double tolerance = MaximumITPError;
     U32 sweepCount = 0;
@@ -1364,10 +1441,13 @@ void SolveCubicG2Cyclic(const U32 count, const FloatPoint * const knots,
         const FloatPoint c1u(curve.P1.X * segmentLength,
             curve.P1.Y * segmentLength);
 
-        const FloatPoint rotatedFirstControl = RotatePointAroundOrigin(c0u,
-            segmentAngle);
-        const FloatPoint rotatedSecondControl = RotatePointAroundOrigin(c1u,
-            segmentAngle);
+        const double segSin = Sin(segmentAngle);
+        const double segCos = Cos(segmentAngle);
+
+        const FloatPoint rotatedFirstControl = RotatePointWithSinCos(c0u,
+            segSin, segCos);
+        const FloatPoint rotatedSecondControl = RotatePointWithSinCos(c1u,
+            segSin, segCos);
         curves.CurveTo(p0 + rotatedFirstControl, p0 + rotatedSecondControl, p1);
     }
 
@@ -1393,19 +1473,19 @@ void SolveCubicG2Cyclic(const U32 count, const FloatPoint * const knots,
     const FloatPoint c1u(curve.P1.X * segmentLength,
         curve.P1.Y * segmentLength);
 
-    const FloatPoint rotatedFirstControl = RotatePointAroundOrigin(c0u,
-        segmentAngle);
-    const FloatPoint rotatedSecondControl = RotatePointAroundOrigin(c1u,
-        segmentAngle);
+    const double finalSin = Sin(segmentAngle);
+    const double finalCos = Cos(segmentAngle);
+
+    const FloatPoint rotatedFirstControl = RotatePointWithSinCos(c0u,
+        finalSin, finalCos);
+    const FloatPoint rotatedSecondControl = RotatePointWithSinCos(c1u,
+        finalSin, finalCos);
     curves.CurveTo(p0 + rotatedFirstControl, p0 + rotatedSecondControl, p1);
 
-    Dealloc(savedKnotAngles);
-    Dealloc(segments);
-    Dealloc(x);
-    Dealloc(c);
-    Dealloc(b);
-    Dealloc(a);
-    Dealloc(knotAngles);
-    Dealloc(segmentAngles);
-    Dealloc(segmentLengths);
+    if (heapSegments) {
+        Dealloc(heapSegments);
+    }
+    if (heapScalars) {
+        Dealloc(heapScalars);
+    }
 }

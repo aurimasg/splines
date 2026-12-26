@@ -19,8 +19,13 @@ void SolveTridiagonal(const U32 count, const double *const a,
     // It writes the superdiagonal and the right side of the eliminated system
     // to their own arrays, thus x can share memory with the inputs - x is
     // written only after the sweep.
-    double *const superdiagonal = AllocElements<double>(count);
-    double *const rightSide = AllocElements<double>(count);
+    static constexpr U32 StackCapacity = 64U;
+    double stackBuf[StackCapacity * 2U];
+    double *const heapBuf = (count > StackCapacity)
+        ? AllocElements<double>(Size_t(count) * 2U)
+        : nullptr;
+    double *const superdiagonal = heapBuf ? heapBuf : stackBuf;
+    double *const rightSide = superdiagonal + count;
 
     double previousSuperdiagonal = c[0] / b[0];
     double previousRightSide = d[0] / b[0];
@@ -53,8 +58,9 @@ void SolveTridiagonal(const U32 count, const double *const a,
         x[previous] = previousSolution;
     }
 
-    Dealloc(rightSide);
-    Dealloc(superdiagonal);
+    if (heapBuf) {
+        Dealloc(heapBuf);
+    }
 }
 
 
